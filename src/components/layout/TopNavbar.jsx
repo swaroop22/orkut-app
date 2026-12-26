@@ -10,6 +10,7 @@ export function TopNavbar({
   setActiveTab,
   onSearch,
   currentUser = null,
+  friendRequestCount = 0,
   onOpenAuthModal,
   onSignOut,
   searchPlaceholder = 'search orkiva'
@@ -25,7 +26,7 @@ export function TopNavbar({
     { id: 'home', label: 'Home' },
     { id: 'profile', label: 'Profile' },
     { id: 'scrapbook', label: 'Scrapbook' },
-    { id: 'friends', label: 'Friends' },
+    { id: 'friends', label: friendRequestCount > 0 ? `Friends (${friendRequestCount} new)` : 'Friends' },
     { id: 'communities', label: 'Communities' }
   ];
 

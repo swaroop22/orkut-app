@@ -11,16 +11,15 @@ export function FriendsGrid({
   onSelectFriend,
   onViewAll,
   maxDisplay = 6,
-  totalFriends
+  status
 }) {
   const displayedFriends = friends.slice(0, maxDisplay);
-  const countToShow = typeof totalFriends === 'number' ? totalFriends : friends.length;
 
   return (
     <ContentCard
       id="friends-grid-section"
-      title="My Friends"
-      count={countToShow}
+      title="Friends"
+      count={friends.length}
       actionLabel="view all"
       onAction={onViewAll}
       bodyClassName="friends-grid-body"
@@ -51,7 +50,7 @@ export function FriendsGrid({
                 className="friend-thumb-frame"
               />
               <span className="orkut-link friend-name-label">
-                {friend.name || friend.fullName}
+                {friend.fullName}
               </span>
             </div>
           ))}
@@ -59,7 +58,7 @@ export function FriendsGrid({
       ) : (
         <div className="friends-empty-state" style={{ padding: '14px', textAlign: 'center', color: '#777777', fontSize: '11px' }}>
           <span style={{ fontSize: '18px', display: 'block', marginBottom: '4px' }}>👥</span>
-          No friends added yet. Search for members above to start connecting!
+          {status || 'No friends yet.'}
         </div>
       )}
 

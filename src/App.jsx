@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { TopNavbar } from './components/layout/TopNavbar';
 import { ProfileView } from './views/ProfileView';
@@ -12,7 +12,6 @@ import {
   PhotoLightboxModal,
   SendScrapModal,
   SendMessageModal,
-  FriendsModal,
   CommunityModal,
   AddPhotoModal,
   ReportAbuseModal,
@@ -20,6 +19,7 @@ import {
   RateUserModal
 } from './components/Modals';
 import { isDemoMode, isSupabaseConfigured } from './lib/supabase';
+import { useFriendships } from './hooks/useFriendships';
 import { useScraps } from './hooks/useScraps';
 import { supabaseService } from './services/supabaseService';
 import { profileService } from './services/profileService';
@@ -34,7 +34,6 @@ export function App() {
 
   // Data states
   const [profile, setProfile] = useState(() => profileService.getProfile());
-  const [friends, setFriends] = useState(() => profileService.getFriends());
   const [updates, setUpdates] = useState(() => profileService.getFeedPosts());
   const [reactions, setReactions] = useState(() => profileService.getReactions());
   const [communities, setCommunities] = useState(() => profileService.getCommunities());
@@ -47,7 +46,6 @@ export function App() {
   const [showScrapModal, setShowScrapModal] = useState(false);
   const [showMessageModal, setShowMessageModal] = useState(false);
   const [messageRecipient, setMessageRecipient] = useState(null);
-  const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [selectedCommunity, setSelectedCommunity] = useState(null);
   const [showAddPhotoModal, setShowAddPhotoModal] = useState(false);
   const [showReportAbuseModal, setShowReportAbuseModal] = useState(false);
@@ -80,6 +78,15 @@ export function App() {
     isMemberPage && profileStatus === 'ready' ? profile.id : null,
     currentUser?.id
   );
+  // The viewer's own connections decide what they can do; the page shows its owner's friends
+  const myFriendships = useFriendships(currentUser?.id, currentUser?.id);
+  const pageFriendships = useFriendships(
+    isMemberPage && profileStatus === 'ready' ? profile.id : null,
+    currentUser?.id
+  );
+  const friendsStatus = pageFriendships.error || (pageFriendships.isLoading ? 'Loading friends...' : '');
+  const [isFriendActionBusy, setIsFriendActionBusy] = useState(false);
+
   const scrapStatus = scrapbook.error || (scrapbook.isLoading ? 'Loading scraps...' : '');
 
   // 1. Follow the Supabase session. Supabase also reports the existing session on load.
@@ -139,13 +146,16 @@ export function App() {
   }, [targetUsername, isMemberPage]);
 
   // 3. Search Handler
+  const latestSearch = useRef('');
   const handleSearch = useCallback(async (term) => {
     setSearchQuery(term);
+    latestSearch.current = term;
     if (!term || !term.trim()) return;
 
     setIsSearching(true);
     navigate(`/search?q=${encodeURIComponent(term.trim())}`);
     const results = await supabaseService.search(term.trim());
+    if (latestSearch.current !== term) return; // a newer search has started
     setSearchResults(results);
     setIsSearching(false);
   }, [navigate]);
@@ -236,6 +246,48 @@ export function App() {
     if (currentUser) {
       await supabaseService.addUpdateComment(updateId, currentUser.id, commentText);
     }
+  };
+
+  // Interactions: Friend requests
+  const runFriendAction = async (action) => {
+    if (isFriendActionBusy) return;
+    setIsFriendActionBusy(true);
+    try {
+      await action();
+    } catch {
+      alert('That did not work. Please try again.');
+    } finally {
+      setIsFriendActionBusy(false);
+      myFriendships.reload();
+      pageFriendships.reload();
+    }
+  };
+
+  const handleRemoveFriendship = (friend, isFriend = false) => {
+    if (isFriend && !window.confirm(`Remove ${friend.fullName} from your friends?`)) return;
+    runFriendAction(() => supabaseService.removeFriendship(friend.friendshipId));
+  };
+
+  const isThisProfile = (f) => f.id === profile.id;
+  let relationship = 'none';
+  if (currentUser && myFriendships.isLoading) relationship = 'loading';
+  else if (myFriendships.error) relationship = 'unknown';
+  else if (myFriendships.friends.some(isThisProfile)) relationship = 'friends';
+  else if (myFriendships.incoming.some(isThisProfile)) relationship = 'incoming';
+  else if (myFriendships.outgoing.some(isThisProfile)) relationship = 'outgoing';
+
+  const handleFriendAction = (action) => {
+    if (!currentUser) {
+      navigate('/auth');
+      return;
+    }
+    if (action === 'request') {
+      runFriendAction(() => supabaseService.sendFriendRequest(currentUser.id, profile.id));
+      return;
+    }
+    const friend = myFriendships[relationship].find(isThisProfile);
+    if (action === 'accept') runFriendAction(() => supabaseService.acceptFriendRequest(friend.friendshipId));
+    else handleRemoveFriendship(friend, action === 'unfriend');
   };
 
   // Interactions: Delete Scrap
@@ -358,6 +410,7 @@ export function App() {
         setActiveTab={handleMenuChange}
         onSearch={handleSearch}
         currentUser={currentUser}
+        friendRequestCount={currentUser ? myFriendships.incoming.length : 0}
         onOpenAuthModal={() => navigate('/auth')}
         onSignOut={async () => {
           await supabaseService.signOut();
@@ -400,7 +453,11 @@ export function App() {
             isOwnProfile={isOwnProfile}
             currentUserId={currentUser?.id}
             scrapStatus={scrapStatus}
-            friends={friends}
+            relationship={relationship}
+            isFriendActionBusy={isFriendActionBusy}
+            onFriendAction={handleFriendAction}
+            friends={pageFriendships.friends}
+            friendsStatus={friendsStatus}
             updates={updates}
             scraps={scrapbook.scraps.slice(0, 5)}
             reactions={reactions}
@@ -462,14 +519,17 @@ export function App() {
         {/* 4. Dedicated Friends Page */}
         {!pageMessage && activeTab === 'friends' && (
           <FriendsView
-            friends={friends}
+            key={profile.id}
+            friends={pageFriendships.friends}
+            incoming={pageFriendships.incoming}
+            outgoing={pageFriendships.outgoing}
             profile={profile}
-            onSelectFriend={handleSelectFriend}
+            isOwnProfile={isOwnProfile}
+            status={friendsStatus}
+            isBusy={isFriendActionBusy}
+            onAccept={(f) => runFriendAction(() => supabaseService.acceptFriendRequest(f.friendshipId))}
+            onRemove={handleRemoveFriendship}
             onNavigateTab={handleTabChange}
-            onOpenMessageModal={(f) => {
-              setMessageRecipient(f);
-              setShowMessageModal(true);
-            }}
           />
         )}
 
@@ -477,12 +537,11 @@ export function App() {
         {!pageMessage && activeTab === 'home' && (
           <HomeView
             profile={profile}
-            friends={friends}
+            friends={pageFriendships.friends}
             updates={updates}
             scrapCount={scrapbook.total}
             communities={communities}
             onNavigateTab={handleTabChange}
-            onSelectFriend={handleSelectFriend}
           />
         )}
 
@@ -595,17 +654,6 @@ export function App() {
           onClose={() => {
             setShowMessageModal(false);
             setMessageRecipient(null);
-          }}
-        />
-      )}
-
-      {showFriendsModal && (
-        <FriendsModal
-          friends={friends}
-          onClose={() => setShowFriendsModal(false)}
-          onSelectFriend={(f) => {
-            handleSelectFriend(f);
-            setShowFriendsModal(false);
           }}
         />
       )}

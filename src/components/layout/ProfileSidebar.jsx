@@ -3,6 +3,17 @@ import { Avatar } from '../common/Avatar';
 import { Badge } from '../common/Badge';
 import { ContentCard } from '../common/ContentCard';
 
+// What the viewer can do, given how they are connected to this member
+const FRIEND_ACTIONS = {
+  none: [{ action: 'request', icon: '👤', label: 'add as friend' }],
+  outgoing: [{ action: 'remove', icon: '⏳', label: 'cancel friend request' }],
+  incoming: [
+    { action: 'accept', icon: '✅', label: 'accept friend request' },
+    { action: 'remove', icon: '✖️', label: 'decline friend request' }
+  ],
+  friends: [{ action: 'unfriend', icon: '👥', label: 'remove friend' }]
+};
+
 /**
  * ProfileSidebar Component
  * Semantic <aside> landmark for the left column containing user avatar,
@@ -11,6 +22,9 @@ import { ContentCard } from '../common/ContentCard';
 export function ProfileSidebar({
   profile,
   isOwnProfile = false,
+  relationship,
+  isFriendActionBusy = false,
+  onFriendAction,
   onOpenEditProfile,
   onOpenRateModal,
   onOpenScrapModal,
@@ -127,15 +141,19 @@ export function ProfileSidebar({
                   <span className="action-icon" aria-hidden="true">✉</span>
                   <span className="orkut-link">send a scrap</span>
                 </button>
-                <button
-                  type="button"
-                  className="action-row"
-                  onClick={() => alert('Friend request already accepted!')}
-                  aria-label={`Add ${name} as a friend`}
-                >
-                  <span className="action-icon" aria-hidden="true">👤</span>
-                  <span className="orkut-link">add as friend</span>
-                </button>
+                {(FRIEND_ACTIONS[relationship] || []).map(({ action, icon, label }) => (
+                  <button
+                    key={action}
+                    type="button"
+                    className="action-row"
+                    onClick={() => onFriendAction(action)}
+                    disabled={isFriendActionBusy}
+                  >
+                    <span className="action-icon" aria-hidden="true">{icon}</span>
+                    <span className="orkut-link">{label}</span>
+                  </button>
+                ))}
+
                 <button
                   type="button"
                   className="action-row"

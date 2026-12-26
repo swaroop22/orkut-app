@@ -13,6 +13,7 @@ import { ScrapbookList } from './scrapbook/ScrapbookList';
 export function CenterFeed({
   profile,
   friends,
+  friendsStatus,
   updates,
   scraps,
   isLoading = false,
@@ -50,7 +51,7 @@ export function CenterFeed({
       {/* 2. My Friends Grid Card */}
       <FriendsGrid
         friends={friends}
-        totalFriends={124}
+        status={friendsStatus}
         maxDisplay={6}
         onSelectFriend={onSelectFriend}
         onViewAll={onOpenAllFriends}

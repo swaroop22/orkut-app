@@ -6,8 +6,7 @@ export function HomeView({
   updates,
   scrapCount,
   communities,
-  onNavigateTab,
-  onSelectFriend
+  onNavigateTab
 }) {
   return (
     <div className="orkut-home-page">
@@ -40,8 +39,8 @@ export function HomeView({
                 className="stat-box-link"
                 onClick={() => onNavigateTab('friends')}
               >
-                <span className="stat-number">{friends.length + 118}</span>
-                <span className="stat-desc">friends online</span>
+                <span className="stat-number">{friends.length}</span>
+                <span className="stat-desc">friends</span>
               </div>
               <div
                 className="stat-box-link"
@@ -91,28 +90,8 @@ export function HomeView({
           </div>
         </main>
 
-        {/* Right: Birthdays & Shortcuts */}
+        {/* Right: Shortcuts */}
         <aside className="home-side-panel">
-          <div className="orkut-card">
-            <div className="card-header">
-              <span className="card-title">🎂 Upcoming Birthdays</span>
-            </div>
-            <div className="card-body birthdays-body">
-              <div className="birthday-item">
-                <span className="orkut-link" onClick={() => onSelectFriend(friends[0])}>
-                  Rohit Sharma
-                </span>
-                <span className="bday-time">in 3 days (Oct 18)</span>
-              </div>
-              <div className="birthday-item">
-                <span className="orkut-link" onClick={() => onSelectFriend(friends[1])}>
-                  Priya Nair
-                </span>
-                <span className="bday-time">Nov 4</span>
-              </div>
-            </div>
-          </div>
-
           <div className="orkut-card">
             <div className="card-header">
               <span className="card-title">⚡ Quick Shortcuts</span>
@@ -134,7 +113,7 @@ export function HomeView({
                 className="orkut-link shortcut-line"
                 onClick={() => onNavigateTab('friends')}
               >
-                &raquo; Search Friends
+                &raquo; My Friends
               </span>
               <span
                 className="orkut-link shortcut-line"

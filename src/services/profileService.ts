@@ -1,6 +1,5 @@
 import {
   UserProfile,
-  Friend,
   FeedPost,
   ReactionItem,
   Community,
@@ -8,7 +7,6 @@ import {
 } from '../types';
 import {
   initialProfile,
-  initialFriends,
   initialUpdates,
   initialReactions,
   initialCommunities,
@@ -21,7 +19,6 @@ import {
  */
 class ProfileService {
   private profile: UserProfile = { ...initialProfile, id: 'user_divyaa' } as UserProfile;
-  private friends: Friend[] = [...initialFriends] as Friend[];
   private feedPosts: FeedPost[] = [...initialUpdates] as unknown as FeedPost[];
   private reactions: ReactionItem[] = [...initialReactions] as ReactionItem[];
   private communities: Community[] = [...initialCommunities] as Community[];
@@ -30,10 +27,6 @@ class ProfileService {
   // Data Fetchers
   public getProfile(): UserProfile {
     return { ...this.profile };
-  }
-
-  public getFriends(): Friend[] {
-    return [...this.friends];
   }
 
   public getFeedPosts(): FeedPost[] {

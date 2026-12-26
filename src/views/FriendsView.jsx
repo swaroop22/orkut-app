@@ -1,23 +1,37 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 
-export function FriendsView({
-  friends,
-  profile,
-  onSelectFriend,
-  onNavigateTab,
-  onOpenMessageModal
-}) {
+/** One card on the friends page; `children` are the actions beside "profile" and "scrap". */
+function MemberCard({ member, children }) {
+  return (
+    <div className="friend-directory-card">
+      <Link to={`/profile/${member.name}`} className="friend-avatar-wrap">
+        <img src={member.avatar} alt={member.fullName} className="friend-directory-img" />
+      </Link>
+
+      <div className="friend-info-block">
+        <Link to={`/profile/${member.name}`} className="orkut-link friend-card-name">
+          {member.fullName}
+        </Link>
+        <span className="friend-card-status">{member.status || `@${member.name}`}</span>
+        <div className="friend-actions-bar">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function FriendsView({ friends, incoming, outgoing, profile, isOwnProfile, status, isBusy, onAccept, onRemove, onNavigateTab }) {
   const [filterQuery, setFilterQuery] = useState('');
   const [activeLetter, setActiveLetter] = useState('ALL');
 
-  const letters = ['ALL', 'A', 'B', 'D', 'N', 'P', 'R', 'S', 'V'];
+  const firstLetter = (f) => f.fullName.charAt(0).toUpperCase();
+  const letters = ['ALL', ...new Set(friends.map(firstLetter))];
 
-  const filteredFriends = friends.filter((f) => {
-    const matchName = f.fullName.toLowerCase().includes(filterQuery.toLowerCase());
-    const matchLetter =
-      activeLetter === 'ALL' || f.name.toUpperCase().startsWith(activeLetter);
-    return matchName && matchLetter;
-  });
+  const filteredFriends = friends.filter(
+    (f) =>
+      f.fullName.toLowerCase().includes(filterQuery.toLowerCase()) &&
+      (activeLetter === 'ALL' || firstLetter(f) === activeLetter)
+  );
 
   return (
     <div className="orkut-friends-page">
@@ -28,7 +42,7 @@ export function FriendsView({
           </span>
           <span className="breadcrumb-arrow">&gt;</span>
           <span className="current-crumb">Friends</span>
-          <span className="count-badge">({friends.length + 118} friends)</span>
+          <span className="count-badge">({friends.length})</span>
         </div>
 
         <input
@@ -40,85 +54,115 @@ export function FriendsView({
         />
       </div>
 
-      {/* Alphabet filter strip */}
-      <div className="alphabet-bar">
-        {letters.map((char) => (
-          <span
-            key={char}
-            className={`letter-choice ${activeLetter === char ? 'active' : ''}`}
-            onClick={() => setActiveLetter(char)}
-          >
-            {char}
-          </span>
-        ))}
-      </div>
+      {isOwnProfile && incoming.length > 0 && (
+        <section className="orkut-card" aria-label="Friend requests">
+          <div className="card-header">
+            <span className="card-title">Friend Requests ({incoming.length})</span>
+          </div>
+          <div className="card-body friends-grid-body">
+            <div className="friends-card-grid">
+              {incoming.map((f) => (
+                <MemberCard key={f.friendshipId} member={f}>
+                  <button type="button" className="btn-primary" disabled={isBusy} onClick={() => onAccept(f)}>
+                    Accept
+                  </button>
+                  <button type="button" className="btn-subtle" disabled={isBusy} onClick={() => onRemove(f)}>
+                    Decline
+                  </button>
+                </MemberCard>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
-      <div className="orkut-card">
+      {isOwnProfile && outgoing.length > 0 && (
+        <section className="orkut-card" aria-label="Sent requests">
+          <div className="card-header">
+            <span className="card-title">Sent Requests ({outgoing.length})</span>
+          </div>
+          <div className="card-body friends-grid-body">
+            <div className="friends-card-grid">
+              {outgoing.map((f) => (
+                <MemberCard key={f.friendshipId} member={f}>
+                  <button type="button" className="btn-subtle" disabled={isBusy} onClick={() => onRemove(f)}>
+                    Cancel request
+                  </button>
+                </MemberCard>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Alphabet filter strip */}
+      {letters.length > 2 && (
+        <div className="alphabet-bar">
+          {letters.map((char) => (
+            <span
+              key={char}
+              className={`letter-choice ${activeLetter === char ? 'active' : ''}`}
+              onClick={() => setActiveLetter(char)}
+            >
+              {char}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <section className="orkut-card" aria-label="All friends">
         <div className="card-header">
-          <span className="card-title">
-            All Friends ({filteredFriends.length})
-          </span>
+          <span className="card-title">All Friends ({filteredFriends.length})</span>
         </div>
         <div className="card-body friends-grid-body">
-          <div className="friends-card-grid">
-            {filteredFriends.map((f) => (
-              <div key={f.id} className="friend-directory-card">
-                <div
-                  className="friend-avatar-wrap"
-                  onClick={() => onSelectFriend(f)}
-                >
-                  <img
-                    src={f.avatar}
-                    alt={f.fullName}
-                    className="friend-directory-img"
-                  />
-                </div>
-
-                <div className="friend-info-block">
-                  <span
-                    className="orkut-link friend-card-name"
-                    onClick={() => onSelectFriend(f)}
-                  >
-                    {f.fullName}
-                  </span>
-                  <span className="friend-card-status">{f.status}</span>
-                  <span className="friend-mutual-count">
-                    {f.mutualFriends} mutual friends
-                  </span>
-
-                  <div className="friend-actions-bar">
-                    <span
-                      className="orkut-link action-sm"
-                      onClick={() => onSelectFriend(f)}
-                    >
-                      profile
-                    </span>
-                    <span className="bullet-sep">&middot;</span>
-                    <span
-                      className="orkut-link action-sm"
-                      onClick={() => {
-                        onSelectFriend(f);
-                        onNavigateTab('scrapbook');
-                      }}
-                    >
-                      scrap
-                    </span>
-                    <span className="bullet-sep">&middot;</span>
-                    <span
-                      className="orkut-link action-sm"
-                      onClick={() => onOpenMessageModal(f)}
-                    >
-                      message
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          {status || filteredFriends.length === 0 ? (
+            <p role="status">
+              {status ||
+                (friends.length > 0
+                  ? 'No friends match your filter.'
+                  : isOwnProfile
+                    ? 'No friends yet. Use the search box at the top to find a member, open their profile and choose "add as friend".'
+                    : 'No friends yet.')}
+            </p>
+          ) : (
+            <div className="friends-card-grid">
+              {filteredFriends.map((f) => (
+                <MemberCard key={f.friendshipId} member={f}>
+                  <Link to={`/scrapbook/${f.name}`} className="orkut-link action-sm">
+                    scrap
+                  </Link>
+                  {isOwnProfile && (
+                    <>
+                      <span className="bullet-sep">&middot;</span>
+                      <button
+                        type="button"
+                        className="orkut-link action-sm remove-friend-btn"
+                        disabled={isBusy}
+                        onClick={() => onRemove(f, true)}
+                      >
+                        remove
+                      </button>
+                    </>
+                  )}
+                </MemberCard>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
+      </section>
 
       <style>{`
+        .orkut-friends-page > section {
+          margin-bottom: 8px;
+        }
+
+        .remove-friend-btn {
+          background: transparent;
+          border: none;
+          padding: 0;
+          cursor: pointer;
+        }
+
         .orkut-friends-page {
           width: 100%;
         }

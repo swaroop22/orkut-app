@@ -110,7 +110,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               </div>
             ) : (
               <div style={{ padding: '14px', textAlign: 'center', color: '#777777', fontSize: '11px' }}>
-                No members matched &ldquo;{query}&rdquo;. Try searching for &ldquo;Divyaa&rdquo; or &ldquo;Houston&rdquo;.
+                No members matched &ldquo;{query}&rdquo;. Try a name, username or city.
               </div>
             )}
           </ContentCard>

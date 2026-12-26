@@ -11,6 +11,10 @@ import { RightSidebar } from '../components/RightSidebar';
 export function ProfileView({
   profile,
   isOwnProfile = false,
+  relationship,
+  isFriendActionBusy,
+  onFriendAction,
+  friendsStatus,
   friends,
   updates,
   scraps,
@@ -44,6 +48,9 @@ export function ProfileView({
       <ProfileSidebar
         profile={profile}
         isOwnProfile={isOwnProfile}
+        relationship={relationship}
+        isFriendActionBusy={isFriendActionBusy}
+        onFriendAction={onFriendAction}
         onOpenEditProfile={onOpenEditProfile}
         onOpenRateModal={onOpenRateModal}
         onOpenScrapModal={onOpenScrapModal}
@@ -57,6 +64,7 @@ export function ProfileView({
       <CenterFeed
         profile={profile}
         friends={friends}
+        friendsStatus={friendsStatus}
         updates={updates}
         scraps={scraps}
         isLoading={isLoading}

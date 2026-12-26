@@ -28,12 +28,18 @@ export interface PhotoItem {
 
 export interface Friend {
   id: string;
+  friendshipId?: string;
+  name: string; // username
   fullName: string;
   avatar: string;
   status: string;
-  mutualFriends: number;
-  online: boolean;
-  distance?: string;
+  online?: boolean;
+}
+
+export interface FriendLists {
+  friends: Friend[];
+  incoming: Friend[]; // requests waiting for this member's answer
+  outgoing: Friend[]; // requests this member sent
 }
 
 export interface CommentItem {

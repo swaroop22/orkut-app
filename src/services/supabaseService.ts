@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { initialProfile, initialFriends, initialUpdates, initialScraps, initialCommunities } from '../data/mockData';
-import { UserProfile, FeedPost, ScrapItem, ScrapPage, Community, Friend } from '../types';
+import { UserProfile, FeedPost, ScrapItem, ScrapPage, Community, Friend, FriendLists } from '../types';
 
 export interface ProfileRecord {
   id: string;
@@ -38,6 +38,11 @@ const SCRAP_COLUMNS =
 class SupabaseService {
   private onlineUsers: Set<string> = new Set();
   private presenceChannel: any = null;
+  private demoFriends: FriendLists = {
+    friends: initialFriends.slice(1).map((f) => ({ ...f, friendshipId: f.id })),
+    incoming: initialFriends.slice(0, 1).map((f) => ({ ...f, friendshipId: f.id })),
+    outgoing: []
+  };
   private demoScraps: ScrapItem[] = [...initialScraps] as unknown as ScrapItem[];
 
   // ==========================================
@@ -295,6 +300,80 @@ class SupabaseService {
   }
 
   // ==========================================
+  // FRIENDS
+  // ==========================================
+
+  public async getFriendships(memberId: string): Promise<FriendLists> {
+    if (!isSupabaseConfigured()) return this.demoFriends;
+
+    const person = 'id, username, full_name, avatar_url, tagline, location';
+    const { data, error } = await supabase
+      .from('friendships')
+      .select(`id, status, user_id_1, sender:profiles!user_id_1(${person}), receiver:profiles!user_id_2(${person})`)
+      .or(`user_id_1.eq.${memberId},user_id_2.eq.${memberId}`);
+    if (error) throw error;
+
+    const lists: FriendLists = { friends: [], incoming: [], outgoing: [] };
+    for (const row of (data || []) as any[]) {
+      const isSender = row.user_id_1 === memberId;
+      const friend = { ...this.toFriend(isSender ? row.receiver : row.sender), friendshipId: row.id };
+      if (row.status === 'accepted') lists.friends.push(friend);
+      else if (isSender) lists.outgoing.push(friend);
+      else lists.incoming.push(friend);
+    }
+    lists.friends.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    return lists;
+  }
+
+  private toFriend(row: any): Friend {
+    return {
+      id: row.id,
+      name: row.username,
+      fullName: row.full_name,
+      avatar: row.avatar_url || '/default-avatar.svg',
+      status: row.tagline || row.location || ''
+    };
+  }
+
+  public async sendFriendRequest(senderId: string, receiverId: string) {
+    this.requireSupabase();
+    const { error } = await supabase.from('friendships').insert({ user_id_1: senderId, user_id_2: receiverId });
+    // 23505: a request between these two already exists, perhaps sent by the other person
+    if (error && error.code !== '23505') throw error;
+  }
+
+  public async acceptFriendRequest(friendshipId: string) {
+    if (!isSupabaseConfigured()) {
+      const { friends, incoming, outgoing } = this.demoFriends;
+      this.demoFriends = {
+        friends: [...friends, ...incoming.filter((f) => f.friendshipId === friendshipId)],
+        incoming: incoming.filter((f) => f.friendshipId !== friendshipId),
+        outgoing
+      };
+      return;
+    }
+    const { data, error } = await supabase
+      .from('friendships')
+      .update({ status: 'accepted', updated_at: new Date().toISOString() })
+      .eq('id', friendshipId)
+      .select('id');
+    if (error) throw error;
+    if (data.length === 0) throw new Error('This request is no longer available.');
+  }
+
+  /** Declines or cancels a request, or ends a friendship. */
+  public async removeFriendship(friendshipId: string) {
+    if (!isSupabaseConfigured()) {
+      const keep = (list: Friend[]) => list.filter((f) => f.friendshipId !== friendshipId);
+      const { friends, incoming, outgoing } = this.demoFriends;
+      this.demoFriends = { friends: keep(friends), incoming: keep(incoming), outgoing: keep(outgoing) };
+      return;
+    }
+    const { error } = await supabase.from('friendships').delete().eq('id', friendshipId);
+    if (error) throw error;
+  }
+
+  // ==========================================
   // SCRAPS
   // ==========================================
 
@@ -534,34 +613,29 @@ class SupabaseService {
         c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q)
       );
       return {
-        profiles: matchedFriends as Friend[],
+        profiles: matchedFriends,
         communities: matchedCommunities as Community[]
       };
     }
+
+    // Quoted, so commas and brackets in the search text are not read as filter syntax
+    const pattern = `"%${q.replace(/[\\%_]/g, '\\$&').replace(/[\\"]/g, '\\$&')}%"`;
 
     try {
       const [profilesRes, commRes] = await Promise.all([
         supabase
           .from('profiles')
           .select('id, username, full_name, avatar_url, location, is_online, tagline')
-          .or(`full_name.ilike.%${q}%,username.ilike.%${q}%,location.ilike.%${q}%`)
+          .or(`full_name.ilike.${pattern},username.ilike.${pattern},location.ilike.${pattern}`)
           .limit(10),
         supabase
           .from('communities')
           .select('*')
-          .or(`name.ilike.%${q}%,description.ilike.%${q}%`)
+          .or(`name.ilike.${pattern},description.ilike.${pattern}`)
           .limit(10)
       ]);
 
-      const profiles = (profilesRes.data || []).map((p: any) => ({
-        id: p.id,
-        fullName: p.full_name,
-        name: p.username,
-        avatar: p.avatar_url || '/default-avatar.svg',
-        mutualFriends: 12,
-        status: p.tagline || p.location || '',
-        online: p.is_online
-      }));
+      const profiles = (profilesRes.data || []).map((p) => this.toFriend(p));
 
       const communities = (commRes.data || []).map((c: any) => ({
         id: c.id,
