@@ -166,19 +166,23 @@ export function PhotoLightboxModal({
 
 export function SendScrapModal({ recipient, onClose, onSubmitScrap, soundEnabled }) {
   const [scrapText, setScrapText] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!scrapText.trim()) return;
-    if (soundEnabled) sound.playScrapChime();
+    if (!scrapText.trim() || isSending) return;
+    setIsSending(true);
+    setError('');
     try {
-      confetti({
-        particleCount: 35,
-        spread: 50,
-        origin: { y: 0.6 }
-      });
-    } catch {}
-    onSubmitScrap(scrapText.trim());
+      await onSubmitScrap(scrapText.trim());
+    } catch {
+      setError('Your scrap was not sent. Please try again.');
+      setIsSending(false);
+      return;
+    }
+    if (soundEnabled) sound.playScrapChime();
+    confetti({ particleCount: 35, spread: 50, origin: { y: 0.6 } });
     onClose();
   };
 
@@ -201,14 +205,16 @@ export function SendScrapModal({ recipient, onClose, onSubmitScrap, soundEnabled
             placeholder="Write your scrap message here... (emojis, warmth, nostalgia welcome)"
             value={scrapText}
             onChange={(e) => setScrapText(e.target.value)}
+            maxLength={2000}
             autoFocus
           />
+          {error && <p className="scrap-validation-msg" role="alert">{error}</p>}
           <div className="modal-actions-bar">
             <button type="button" className="btn-subtle" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn-pink">
-              <Send size={13} /> Send Scrap
+            <button type="submit" className="btn-pink" disabled={isSending}>
+              <Send size={13} /> {isSending ? 'Sending...' : 'Send Scrap'}
             </button>
           </div>
         </form>

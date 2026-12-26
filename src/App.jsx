@@ -19,7 +19,8 @@ import {
   EditProfileModal,
   RateUserModal
 } from './components/Modals';
-import { isDemoMode } from './lib/supabase';
+import { isDemoMode, isSupabaseConfigured } from './lib/supabase';
+import { useScraps } from './hooks/useScraps';
 import { supabaseService } from './services/supabaseService';
 import { profileService } from './services/profileService';
 
@@ -35,11 +36,11 @@ export function App() {
   const [profile, setProfile] = useState(() => profileService.getProfile());
   const [friends, setFriends] = useState(() => profileService.getFriends());
   const [updates, setUpdates] = useState(() => profileService.getFeedPosts());
-  const [scraps, setScraps] = useState(() => profileService.getScraps());
   const [reactions, setReactions] = useState(() => profileService.getReactions());
   const [communities, setCommunities] = useState(() => profileService.getCommunities());
   const [groups, setGroups] = useState(() => profileService.getGroups());
-  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+  // Which username `profile` belongs to, and how loading it went
+  const [profileLoad, setProfileLoad] = useState({ username: null, status: 'loading' });
 
   // Modals
   const [lightboxIndex, setLightboxIndex] = useState(null);
@@ -62,7 +63,6 @@ export function App() {
   // Parse path to determine active tab and target username
   const pathParts = location.pathname.split('/').filter(Boolean);
   const currentSection = pathParts[0] || 'profile';
-  const targetUsername = pathParts[1] || currentUser?.username || 'divyaa';
   const isOwnProfile = Boolean(currentUser) && currentUser.id === profile.id;
 
   // Derive activeTab
@@ -70,13 +70,27 @@ export function App() {
     ? currentSection
     : 'profile';
 
+  // Whose page this is. Without Supabase, the sample member stands in.
+  const ownUsername = currentUser?.username || (isSupabaseConfigured() ? undefined : 'divyaa');
+  const isMemberPage = ['home', 'profile', 'scrapbook', 'friends'].includes(activeTab);
+  const targetUsername = (activeTab !== 'home' && pathParts[1]) || ownUsername;
+  const profileStatus = profileLoad.username === targetUsername ? profileLoad.status : 'loading';
+
+  const scrapbook = useScraps(
+    isMemberPage && profileStatus === 'ready' ? profile.id : null,
+    currentUser?.id
+  );
+  const scrapStatus = scrapbook.error || (scrapbook.isLoading ? 'Loading scraps...' : '');
+
   // 1. Follow the Supabase session. Supabase also reports the existing session on load.
   const [authUser, setAuthUser] = useState(null);
+  const [isSessionKnown, setIsSessionKnown] = useState(!isSupabaseConfigured());
   const authUserId = authUser?.id;
 
   useEffect(() => {
     const sub = supabaseService.onAuthStateChange((_event, session) => {
       setAuthUser(session?.user || null);
+      setIsSessionKnown(true);
       if (!session) setCurrentUser(null);
     });
     return () => sub.unsubscribe();
@@ -105,20 +119,24 @@ export function App() {
     };
   }, [authUserId]);
 
-  // 2. Fetch Profile Dynamically based on targetUsername
+  // 2. Load the member whose page is open
   useEffect(() => {
-    if (activeTab === 'profile' || activeTab === 'scrapbook' || activeTab === 'friends') {
-      setIsLoadingProfile(true);
-      supabaseService.getProfileByUsername(targetUsername).then((loadedProfile) => {
-        setProfile((prev) => ({
-          ...prev,
-          ...loadedProfile,
-          status: onlineUserIds.includes(loadedProfile.id) ? 'online' : loadedProfile.status
-        }));
-        setIsLoadingProfile(false);
-      });
-    }
-  }, [targetUsername, activeTab, onlineUserIds]);
+    if (!isMemberPage || !targetUsername) return undefined;
+    let cancelled = false;
+    supabaseService.getProfileByUsername(targetUsername).then(
+      (loadedProfile) => {
+        if (cancelled) return;
+        if (loadedProfile) setProfile(loadedProfile);
+        setProfileLoad({ username: targetUsername, status: loadedProfile ? 'ready' : 'missing' });
+      },
+      () => {
+        if (!cancelled) setProfileLoad({ username: targetUsername, status: 'error' });
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [targetUsername, isMemberPage]);
 
   // 3. Search Handler
   const handleSearch = useCallback(async (term) => {
@@ -155,9 +173,9 @@ export function App() {
       return;
     }
     if (tabId === 'home') navigate('/home');
-    else if (tabId === 'profile') navigate(`/profile/${targetUsername || 'divyaa'}`);
-    else if (tabId === 'scrapbook') navigate(`/scrapbook/${targetUsername || 'divyaa'}`);
-    else if (tabId === 'friends') navigate(`/friends/${targetUsername || 'divyaa'}`);
+    else if (tabId === 'profile') navigate(targetUsername ? `/profile/${targetUsername}` : '/profile');
+    else if (tabId === 'scrapbook') navigate(targetUsername ? `/scrapbook/${targetUsername}` : '/scrapbook');
+    else if (tabId === 'friends') navigate(targetUsername ? `/friends/${targetUsername}` : '/friends');
     else if (tabId === 'communities') navigate('/communities');
     else navigate(`/${tabId}`);
   };
@@ -220,27 +238,14 @@ export function App() {
     }
   };
 
-  // Interactions: Post Scrap
-  const handleAddScrap = async (scrapText, isPrivate = false) => {
-    const newScrap = {
-      id: `s_${Date.now()}`,
-      author: currentUser?.name || 'You',
-      avatar: currentUser?.avatar || '/default-avatar.svg',
-      message: scrapText,
-      isPrivate,
-      timeAgo: 'Just now'
-    };
-    setScraps([newScrap, ...scraps]);
-
-    if (currentUser && profile.id) {
-      await supabaseService.sendScrap(currentUser.id, profile.id, scrapText, isPrivate);
-    }
-  };
-
   // Interactions: Delete Scrap
   const handleDeleteScrap = async (scrapId) => {
-    setScraps((prev) => prev.filter((s) => s.id !== scrapId));
-    await supabaseService.deleteScrap(scrapId);
+    if (!window.confirm('Delete this scrap and any replies to it? This cannot be undone.')) return;
+    try {
+      await scrapbook.deleteScrap(scrapId);
+    } catch {
+      alert('The scrap could not be deleted. Please try again.');
+    }
   };
 
   // Interactions: Toggle Join Community
@@ -335,6 +340,16 @@ export function App() {
     );
   }
 
+  // A member page without a member: visitors sign in first
+  if (isMemberPage && !targetUsername && isSessionKnown && !authUser) return <Navigate to="/auth" replace />;
+
+  const pageMessage = isMemberPage && {
+    loading: 'Loading...',
+    missing: `There is no member called "${targetUsername}".`,
+    error: 'This page could not be loaded. Please refresh to try again.'
+  }[profileStatus];
+  const shownProfile = onlineUserIds.includes(profile.id) ? { ...profile, status: 'online' } : profile;
+
   return (
     <div className="orkut-page-container">
       {/* Top Navbar */}
@@ -371,19 +386,27 @@ export function App() {
           </div>
         )}
 
+        {pageMessage && (
+          <div className="orkut-card">
+            <div className="card-body" role="status">{pageMessage}</div>
+          </div>
+        )}
+
         {/* 1. Profile Page */}
-        {activeTab === 'profile' && (
+        {!pageMessage && activeTab === 'profile' && (
           <ProfileView
-            profile={profile}
+            key={profile.id}
+            profile={shownProfile}
             isOwnProfile={isOwnProfile}
+            currentUserId={currentUser?.id}
+            scrapStatus={scrapStatus}
             friends={friends}
             updates={updates}
-            scraps={scraps}
+            scraps={scrapbook.scraps.slice(0, 5)}
             reactions={reactions}
             communities={communities}
             groups={groups}
-            isLoading={isLoadingProfile}
-            onOpenScrapModal={() => setShowScrapModal(true)}
+            onOpenScrapModal={() => (currentUser ? setShowScrapModal(true) : navigate('/auth'))}
             onOpenMessageModal={() => {
               setMessageRecipient(profile);
               setShowMessageModal(true);
@@ -394,11 +417,11 @@ export function App() {
             onOpenRateModal={() => !isOwnProfile && setShowRateModal(true)}
             onReportAbuse={() => setShowReportAbuseModal(true)}
             onSelectFriend={handleSelectFriend}
-            onOpenAllFriends={() => navigate(`/friends/${targetUsername || 'divyaa'}`)}
-            onOpenAllScraps={() => navigate(`/scrapbook/${targetUsername || 'divyaa'}`)}
+            onOpenAllFriends={() => navigate(targetUsername ? `/friends/${targetUsername}` : '/friends')}
+            onOpenAllScraps={() => navigate(targetUsername ? `/scrapbook/${targetUsername}` : '/scrapbook')}
             onToggleLikeUpdate={handleToggleLikeUpdate}
             onAddComment={handleAddComment}
-            onAddScrap={handleAddScrap}
+            onAddScrap={scrapbook.addScrap}
             onDeleteScrap={handleDeleteScrap}
             onOpenAllReactions={() => alert('Showing all reactions')}
             onOpenCommunity={(c) => {
@@ -410,11 +433,18 @@ export function App() {
         )}
 
         {/* 2. Dedicated Scrapbook Page */}
-        {activeTab === 'scrapbook' && (
+        {!pageMessage && activeTab === 'scrapbook' && (
           <ScrapbookView
+            key={profile.id}
             profile={profile}
-            scraps={scraps}
-            onAddScrap={handleAddScrap}
+            currentUserId={currentUser?.id}
+            scraps={scrapbook.scraps}
+            total={scrapbook.total}
+            status={scrapStatus}
+            hasMore={scrapbook.hasMore}
+            onLoadOlder={scrapbook.loadOlder}
+            onAddScrap={scrapbook.addScrap}
+            onReply={scrapbook.replyToScrap}
             onDeleteScrap={handleDeleteScrap}
             onNavigateTab={handleTabChange}
           />
@@ -430,7 +460,7 @@ export function App() {
         )}
 
         {/* 4. Dedicated Friends Page */}
-        {activeTab === 'friends' && (
+        {!pageMessage && activeTab === 'friends' && (
           <FriendsView
             friends={friends}
             profile={profile}
@@ -444,12 +474,12 @@ export function App() {
         )}
 
         {/* 5. Dedicated Home Page */}
-        {activeTab === 'home' && (
+        {!pageMessage && activeTab === 'home' && (
           <HomeView
             profile={profile}
             friends={friends}
             updates={updates}
-            scraps={scraps}
+            scrapCount={scrapbook.total}
             communities={communities}
             onNavigateTab={handleTabChange}
             onSelectFriend={handleSelectFriend}
@@ -555,7 +585,7 @@ export function App() {
         <SendScrapModal
           recipient={profile}
           onClose={() => setShowScrapModal(false)}
-          onSubmitScrap={handleAddScrap}
+          onSubmitScrap={scrapbook.addScrap}
         />
       )}
 

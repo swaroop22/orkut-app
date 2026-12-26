@@ -34,7 +34,9 @@ export function ProfileView({
   onDeleteScrap,
   onOpenAllReactions,
   onOpenCommunity,
-  onToggleCommunityJoin
+  onToggleCommunityJoin,
+  currentUserId,
+  scrapStatus
 }) {
   return (
     <div className="orkut-3-columns">
@@ -65,6 +67,8 @@ export function ProfileView({
         onAddComment={onAddComment}
         onAddScrap={onAddScrap}
         onDeleteScrap={onDeleteScrap}
+        currentUserId={currentUserId}
+        scrapStatus={scrapStatus}
       />
 
       {/* Right Column: Reactions, Communities, and Groups */}

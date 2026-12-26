@@ -98,6 +98,16 @@ test('private scraps are visible only to sender and receiver', async () => {
   assert.deepEqual([await count(A), await count(B), await count(C), await count(null)], [2, 2, 1, 1]);
 });
 
+test('private replies stay private and a scrapbook owner can delete what they receive', async () => {
+  const insert = 'insert into scraps (sender_id, receiver_id, content, is_private, parent_scrap_id) values ($1, $2, $3, $4, $5)';
+  const { rows } = await as(A, 'select id from scraps where is_private');
+  await as(B, insert, [B, A, 'private reply', true, rows[0].id]);
+  const seen = async (uid) => (await as(uid, "select * from scraps where content = 'private reply'")).rows.length;
+  assert.deepEqual([await seen(A), await seen(B), await seen(C), await seen(null)], [1, 1, 0, 0]);
+  assert.equal((await as(C, "delete from scraps where content = 'hello'")).affectedRows, 0);
+  assert.equal((await as(B, "delete from scraps where content = 'hello'")).affectedRows, 1);
+});
+
 test('ratings are private to the voter while averages are public', async () => {
   await as(A, 'insert into ratings (voter_id, target_user_id, trust_score, cool_score, crush_score) values ($1, $2, 3, 2, 1)', [A, B]);
   assert.equal((await as(A, 'select * from ratings')).rows.length, 1);

@@ -2,7 +2,6 @@ import {
   UserProfile,
   Friend,
   FeedPost,
-  ScrapItem,
   ReactionItem,
   Community,
   GroupItem
@@ -11,7 +10,6 @@ import {
   initialProfile,
   initialFriends,
   initialUpdates,
-  initialScraps,
   initialReactions,
   initialCommunities,
   initialGroups
@@ -25,7 +23,6 @@ class ProfileService {
   private profile: UserProfile = { ...initialProfile, id: 'user_divyaa' } as UserProfile;
   private friends: Friend[] = [...initialFriends] as Friend[];
   private feedPosts: FeedPost[] = [...initialUpdates] as unknown as FeedPost[];
-  private scraps: ScrapItem[] = [...initialScraps] as ScrapItem[];
   private reactions: ReactionItem[] = [...initialReactions] as ReactionItem[];
   private communities: Community[] = [...initialCommunities] as Community[];
   private groups: GroupItem[] = [...initialGroups] as GroupItem[];
@@ -41,10 +38,6 @@ class ProfileService {
 
   public getFeedPosts(): FeedPost[] {
     return [...this.feedPosts];
-  }
-
-  public getScraps(): ScrapItem[] {
-    return [...this.scraps];
   }
 
   public getReactions(): ReactionItem[] {
@@ -93,23 +86,6 @@ class ProfileService {
       return post;
     });
     return [...this.feedPosts];
-  }
-
-  public addScrap(message: string): ScrapItem[] {
-    const newScrap: ScrapItem = {
-      id: `scrap_${Date.now()}`,
-      author: 'You',
-      avatar: this.profile.avatar,
-      message,
-      timeAgo: 'Just now'
-    };
-    this.scraps = [newScrap, ...this.scraps];
-    return [...this.scraps];
-  }
-
-  public deleteScrap(scrapId: string): ScrapItem[] {
-    this.scraps = this.scraps.filter((s) => s.id !== scrapId);
-    return [...this.scraps];
   }
 
   public toggleCommunityJoin(communityId: string): Community[] {

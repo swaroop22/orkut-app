@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { initialProfile, initialFriends, initialUpdates, initialScraps, initialCommunities } from '../data/mockData';
-import { UserProfile, FeedPost, ScrapItem, Community, Friend } from '../types';
+import { UserProfile, FeedPost, ScrapItem, ScrapPage, Community, Friend } from '../types';
 
 export interface ProfileRecord {
   id: string;
@@ -27,6 +27,10 @@ export interface RatingAverages {
   totalVotes: number;
 }
 
+const SCRAPS_PER_PAGE = 50;
+const SCRAP_COLUMNS =
+  'id, content, created_at, is_private, sender_id, receiver_id, parent_scrap_id, sender:profiles!sender_id(username, full_name, avatar_url)';
+
 /**
  * Enterprise Supabase Service with Seamless Fallback
  * Provides complete data access, authentication, storage, and real-time presence.
@@ -34,6 +38,7 @@ export interface RatingAverages {
 class SupabaseService {
   private onlineUsers: Set<string> = new Set();
   private presenceChannel: any = null;
+  private demoScraps: ScrapItem[] = [...initialScraps] as unknown as ScrapItem[];
 
   // ==========================================
   // AUTHENTICATION
@@ -142,7 +147,8 @@ class SupabaseService {
   // PROFILES
   // ==========================================
 
-  public async getProfileByUsername(username: string): Promise<UserProfile> {
+  /** Returns null when no member has this username. Throws when it could not be checked. */
+  public async getProfileByUsername(username: string): Promise<UserProfile | null> {
     const defaultProfile: UserProfile = {
       id: 'divyaa',
       name: initialProfile.name,
@@ -159,47 +165,42 @@ class SupabaseService {
       return defaultProfile;
     }
 
-    try {
-      const cleanUsername = username.toLowerCase().trim();
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('username', cleanUsername)
-        .maybeSingle();
+    const cleanUsername = username.toLowerCase().trim();
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('username', cleanUsername)
+      .maybeSingle();
 
-      if (error || !data) {
-        return defaultProfile;
-      }
+    if (error) throw error;
+    if (!data) return null;
 
-      // Fetch rating averages
-      const ratings = await this.getRatingAverages(data.id);
+    // Fetch rating averages
+    const ratings = await this.getRatingAverages(data.id);
 
-      return {
-        id: data.id,
-        name: data.full_name || data.username,
-        avatar: data.avatar_url || '/default-avatar.svg',
-        status: this.isUserOnline(data.id) ? 'online' : (data.is_online ? 'online' : 'offline'),
-        statusQuote: data.tagline || '',
-        karma: {
-          trusty: Math.max(1, Math.min(3, Math.round(ratings.trust || 3))),
-          cool: Math.max(1, Math.min(3, Math.round(ratings.cool || 3))),
-          sexy: Math.max(1, Math.min(3, Math.round(ratings.crush || 3)))
-        },
-        aboutMe: {
-          bio: (data.bio || '').split('\n\n').filter(Boolean),
-          gender: data.gender || '',
-          birthday: data.birthday || '',
-          location: data.location || '',
-          relationshipStatus: data.relationship_status || '',
-          interestedIn: data.interested_in || '',
-          lookingFor: data.looking_for || ''
-        },
-        interests: data.interests || [],
-        photos: defaultProfile.photos
-      };
-    } catch {
-      return defaultProfile;
-    }
+    return {
+      id: data.id,
+      name: data.full_name || data.username,
+      avatar: data.avatar_url || '/default-avatar.svg',
+      status: this.isUserOnline(data.id) ? 'online' : (data.is_online ? 'online' : 'offline'),
+      statusQuote: data.tagline || '',
+      karma: {
+        trusty: Math.max(1, Math.min(3, Math.round(ratings.trust || 3))),
+        cool: Math.max(1, Math.min(3, Math.round(ratings.cool || 3))),
+        sexy: Math.max(1, Math.min(3, Math.round(ratings.crush || 3)))
+      },
+      aboutMe: {
+        bio: (data.bio || '').split('\n\n').filter(Boolean),
+        gender: data.gender || '',
+        birthday: data.birthday || '',
+        location: data.location || '',
+        relationshipStatus: data.relationship_status || '',
+        interestedIn: data.interested_in || '',
+        lookingFor: data.looking_for || ''
+      },
+      interests: data.interests || [],
+      photos: defaultProfile.photos
+    };
   }
 
   public async getProfileById(userId: string): Promise<ProfileRecord | null> {
@@ -297,65 +298,101 @@ class SupabaseService {
   // SCRAPS
   // ==========================================
 
-  public async getScraps(receiverId: string): Promise<ScrapItem[]> {
+  /** One page of a scrapbook, newest first. Pass the oldest loaded date to get the next page. */
+  public async getScraps(ownerId: string, before?: string): Promise<ScrapPage> {
     if (!isSupabaseConfigured()) {
-      return [...initialScraps];
+      const items = this.demoScraps.filter((s) => s.receiverId === ownerId);
+      return { items, total: items.length, hasMore: false };
     }
 
-    try {
-      const { data, error } = await supabase
-        .from('scraps')
-        .select(`
-          id,
-          content,
-          created_at,
-          is_private,
-          parent_scrap_id,
-          sender:sender_id (id, full_name, avatar_url)
-        `)
-        .eq('receiver_id', receiverId)
-        .order('created_at', { ascending: false });
+    let query = supabase
+      .from('scraps')
+      .select(SCRAP_COLUMNS, { count: 'exact' })
+      .eq('receiver_id', ownerId)
+      .is('parent_scrap_id', null)
+      .order('created_at', { ascending: false })
+      .limit(SCRAPS_PER_PAGE);
+    if (before) query = query.lt('created_at', before);
 
-      if (error || !data || data.length === 0) {
-        return [...initialScraps];
-      }
+    const { data, error, count } = await query;
+    if (error) throw error;
+    const items = (data || []).map((row) => this.toScrap(row));
+    if (items.length === 0) return { items, total: 0, hasMore: false };
 
-      return data.map((item: any) => ({
-        id: item.id,
-        author: item.sender?.full_name || 'Orkiva Member',
-        avatar: item.sender?.avatar_url || '/default-avatar.svg',
-        message: item.content,
-        isPrivate: item.is_private,
-        timeAgo: this.formatTimeAgo(new Date(item.created_at))
-      }));
-    } catch {
-      return [...initialScraps];
-    }
+    // Only show replies the owner sent or received, so they can always delete what is on their page.
+    const { data: replies, error: repliesError } = await supabase
+      .from('scraps')
+      .select(SCRAP_COLUMNS)
+      .in('parent_scrap_id', items.map((s) => s.id))
+      .or(`receiver_id.eq.${ownerId},sender_id.eq.${ownerId}`)
+      .order('created_at', { ascending: true });
+    if (repliesError) throw repliesError;
+
+    const total = count ?? items.length;
+    return {
+      items: items.map((scrap) => ({
+        ...scrap,
+        replies: (replies || []).filter((r: any) => r.parent_scrap_id === scrap.id).map((r) => this.toScrap(r))
+      })),
+      total,
+      hasMore: total > items.length
+    };
+  }
+
+  private toScrap(row: any): ScrapItem {
+    return {
+      id: row.id,
+      senderId: row.sender_id,
+      receiverId: row.receiver_id,
+      author: row.sender.full_name,
+      username: row.sender.username,
+      avatar: row.sender.avatar_url || '/default-avatar.svg',
+      message: row.content,
+      isPrivate: row.is_private,
+      createdAt: row.created_at,
+      timeAgo: this.formatTimeAgo(new Date(row.created_at))
+    };
   }
 
   public async sendScrap(senderId: string, receiverId: string, content: string, isPrivate = false, parentScrapId?: string) {
     if (!isSupabaseConfigured()) {
-      return { id: `scrap_${Date.now()}`, success: true };
+      const scrap: ScrapItem = {
+        id: `demo_${Date.now()}`,
+        senderId,
+        receiverId,
+        author: initialProfile.name,
+        username: 'divyaa',
+        avatar: initialProfile.avatar,
+        message: content,
+        isPrivate,
+        createdAt: new Date().toISOString(),
+        timeAgo: 'Just now'
+      };
+      this.demoScraps = parentScrapId
+        ? this.demoScraps.map((s) => (s.id === parentScrapId ? { ...s, replies: [...(s.replies || []), scrap] } : s))
+        : [scrap, ...this.demoScraps];
+      return;
     }
-    const { data, error } = await supabase
-      .from('scraps')
-      .insert({
-        sender_id: senderId,
-        receiver_id: receiverId,
-        content,
-        is_private: isPrivate,
-        parent_scrap_id: parentScrapId || null
-      })
-      .select()
-      .single();
 
-    return { data, error, success: !error };
+    const { error } = await supabase.from('scraps').insert({
+      sender_id: senderId,
+      receiver_id: receiverId,
+      content,
+      is_private: isPrivate,
+      parent_scrap_id: parentScrapId || null
+    });
+    if (error) throw error;
   }
 
   public async deleteScrap(scrapId: string) {
-    if (!isSupabaseConfigured()) return { success: true };
+    if (!isSupabaseConfigured()) {
+      this.demoScraps = this.demoScraps
+        .filter((s) => s.id !== scrapId)
+        .map((s) => ({ ...s, replies: s.replies?.filter((r) => r.id !== scrapId) }));
+      return;
+    }
     const { error } = await supabase.from('scraps').delete().eq('id', scrapId);
-    return { success: !error, error };
+    if (error) throw error;
   }
 
   // ==========================================

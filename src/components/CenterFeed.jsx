@@ -22,7 +22,9 @@ export function CenterFeed({
   onToggleLikeUpdate,
   onAddComment,
   onAddScrap,
-  onDeleteScrap
+  onDeleteScrap,
+  currentUserId,
+  scrapStatus
 }) {
   const bioParagraphs = profile?.aboutMe?.bio || [];
 
@@ -91,7 +93,9 @@ export function CenterFeed({
       {/* 4. Scraps Card */}
       <ScrapbookList
         scraps={scraps}
-        userName={profile?.name || 'Divyaa'}
+        userName={profile.name}
+        currentUserId={currentUserId}
+        status={scrapStatus}
         onAddScrap={onAddScrap}
         onDeleteScrap={onDeleteScrap}
         onViewAll={onOpenAllScraps}

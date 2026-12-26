@@ -1,108 +1,70 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 export function ScrapbookView({
   profile,
+  currentUserId,
   scraps,
+  total,
+  status,
+  hasMore,
+  onLoadOlder,
   onAddScrap,
+  onReply,
   onDeleteScrap,
   onNavigateTab
 }) {
   const [scrapMessage, setScrapMessage] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
-  const [replyInputs, setReplyInputs] = useState({});
+  const [replyText, setReplyText] = useState('');
   const [activeReplyId, setActiveReplyId] = useState(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  // Extended initial scrapbook items for a rich experience
-  const [scrapList, setScrapList] = useState([
-    ...scraps,
-    {
-      id: 's_hist_1',
-      author: 'Rohit Sharma',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
-      message: 'Happy early birthday week Divyaa!! Hope you have a blast in Houston this weekend! 🎂🎉',
-      timeAgo: '9 days ago',
-      reply: {
-        author: 'Divyaa Ravi',
-        avatar: '/default-avatar.svg',
-        message: 'Thanks so much Rohit! You gotta come over for cake! 🍰',
-        timeAgo: '8 days ago'
-      }
-    },
-    {
-      id: 's_hist_2',
-      author: 'Neha Kapoor',
-      avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=120&q=80',
-      message: 'Did you check out the new Mexican coffee place on Westheimer? Best iced horchata latte ever! ✨',
-      timeAgo: '2 weeks ago',
-      reply: null
-    },
-    {
-      id: 's_hist_3',
-      author: 'Vikram S',
-      avatar: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=120&q=80',
-      message: 'Those beach pictures from your holiday are straight out of National Geographic! What camera did you shoot on?',
-      timeAgo: '3 weeks ago',
-      reply: {
-        author: 'Divyaa Ravi',
-        avatar: '/default-avatar.svg',
-        message: 'Just a Fujifilm X100V! The film simulations do all the magic :)',
-        timeAgo: '3 weeks ago'
-      }
+  const canDelete = (scrap) => Boolean(currentUserId) && [scrap.senderId, scrap.receiverId].includes(currentUserId);
+
+  // Run a request; text the member typed is only cleared once it succeeds
+  const run = async (action, onDone, failure) => {
+    if (isBusy) return;
+    setIsBusy(true);
+    setError('');
+    try {
+      await action();
+      onDone();
+    } catch {
+      setError(failure);
+    } finally {
+      setIsBusy(false);
     }
-  ]);
+  };
 
   const handlePostScrap = (e) => {
     e.preventDefault();
     if (!scrapMessage.trim()) return;
-
-    const newEntry = {
-      id: 's_' + Date.now(),
-      author: 'You (Visitor)',
-      avatar: '/default-avatar.svg',
-      message: scrapMessage.trim(),
-      isPrivate,
-      timeAgo: 'Just now',
-      reply: null
-    };
-
-    setScrapList([newEntry, ...scrapList]);
-    if (onAddScrap) onAddScrap(scrapMessage.trim(), isPrivate);
-    setScrapMessage('');
-    setIsPrivate(false);
-  };
-
-  const handleSendReply = (scrapId) => {
-    const text = replyInputs[scrapId];
-    if (!text || !text.trim()) return;
-
-    setScrapList(
-      scrapList.map((s) => {
-        if (s.id === scrapId) {
-          return {
-            ...s,
-            reply: {
-              author: profile.name,
-              avatar: profile.avatar,
-              message: text.trim(),
-              timeAgo: 'Just now'
-            }
-          };
-        }
-        return s;
-      })
+    run(
+      () => onAddScrap(scrapMessage.trim(), isPrivate),
+      () => {
+        setScrapMessage('');
+        setIsPrivate(false);
+      },
+      'Your scrap was not sent. Please try again.'
     );
-
-    setReplyInputs({ ...replyInputs, [scrapId]: '' });
-    setActiveReplyId(null);
   };
 
-  const handleDelete = (scrapId) => {
-    setScrapList(scrapList.filter((s) => s.id !== scrapId));
-    if (onDeleteScrap) onDeleteScrap(scrapId);
+  const handleSendReply = (scrap) => {
+    if (!replyText.trim()) return;
+    run(
+      () => onReply(scrap, replyText.trim()),
+      () => {
+        setReplyText('');
+        setActiveReplyId(null);
+      },
+      'Your reply was not sent. Please try again.'
+    );
   };
 
-  const filteredScraps = scrapList.filter(
+  const filteredScraps = scraps.filter(
     (s) =>
       s.author.toLowerCase().includes(searchFilter.toLowerCase()) ||
       s.message.toLowerCase().includes(searchFilter.toLowerCase())
@@ -121,7 +83,7 @@ export function ScrapbookView({
           </span>
           <span className="breadcrumb-arrow">&gt;</span>
           <span className="current-crumb">Scrapbook</span>
-          <span className="scrap-count-badge">({scrapList.length} scraps)</span>
+          <span className="scrap-count-badge">({total} scraps)</span>
         </div>
 
         <div className="scrap-search-bar">
@@ -148,7 +110,7 @@ export function ScrapbookView({
             </div>
             <div className="mini-details">
               <h3 className="mini-name">{profile.name}</h3>
-              <p className="mini-quote">&ldquo;{profile.statusQuote}&rdquo;</p>
+              {profile.statusQuote && <p className="mini-quote">&ldquo;{profile.statusQuote}&rdquo;</p>}
               <div className="mini-nav-list">
                 <span
                   className="orkut-link mini-link"
@@ -157,25 +119,25 @@ export function ScrapbookView({
                   &raquo; view profile
                 </span>
                 <span className="mini-link active-link">
-                  &raquo; scrapbook ({scrapList.length})
+                  &raquo; scrapbook ({total})
                 </span>
                 <span
                   className="orkut-link mini-link"
                   onClick={() => onNavigateTab('profile')}
                 >
-                  &raquo; photos (12)
+                  &raquo; photos
                 </span>
                 <span
                   className="orkut-link mini-link"
                   onClick={() => onNavigateTab('friends')}
                 >
-                  &raquo; friends (124)
+                  &raquo; friends
                 </span>
                 <span
                   className="orkut-link mini-link"
                   onClick={() => onNavigateTab('communities')}
                 >
-                  &raquo; communities (18)
+                  &raquo; communities
                 </span>
               </div>
             </div>
@@ -187,8 +149,8 @@ export function ScrapbookView({
             </div>
             <div className="card-body tips-body">
               <p>
-                Scraps are public messages displayed on {profile.name}&apos;s profile.
-                Friends can reply directly to your scraps.
+                Scraps are public unless you mark them private. The sender and
+                {' '}{profile.name} can delete a scrap at any time.
               </p>
             </div>
           </div>
@@ -196,6 +158,8 @@ export function ScrapbookView({
 
         {/* Right Main Column: Composer and Scraps Stream */}
         <main className="scrapbook-main-stream">
+          {error && <p className="scrap-error" role="alert">{error}</p>}
+
           {/* Scrap Composer Card */}
           <div className="orkut-card composer-card">
             <div className="card-header">
@@ -204,34 +168,10 @@ export function ScrapbookView({
               </span>
             </div>
             <div className="card-body">
+              {currentUserId ? (
               <form onSubmit={handlePostScrap}>
-                {/* Classic Orkut formatting toolbar */}
+                {/* Emoji shortcuts */}
                 <div className="toolbar-row">
-                  <button
-                    type="button"
-                    className="toolbar-btn"
-                    onClick={() => setScrapMessage(scrapMessage + '<b>bold</b>')}
-                    title="Bold"
-                  >
-                    B
-                  </button>
-                  <button
-                    type="button"
-                    className="toolbar-btn italic"
-                    onClick={() => setScrapMessage(scrapMessage + '<i>italic</i>')}
-                    title="Italic"
-                  >
-                    I
-                  </button>
-                  <button
-                    type="button"
-                    className="toolbar-btn underline"
-                    onClick={() => setScrapMessage(scrapMessage + '<u>underline</u>')}
-                    title="Underline"
-                  >
-                    U
-                  </button>
-                  <span className="toolbar-sep">|</span>
                   <button
                     type="button"
                     className="toolbar-emoji-btn"
@@ -268,7 +208,7 @@ export function ScrapbookView({
                   placeholder={`Leave a friendly note, wish or scrap for ${profile.name}...`}
                   value={scrapMessage}
                   onChange={(e) => setScrapMessage(e.target.value)}
-                  autoFocus
+                  maxLength={2000}
                 />
 
                 <div className="composer-bottom-bar">
@@ -281,11 +221,14 @@ export function ScrapbookView({
                     <span>private scrap (only you and {profile.name} can see this)</span>
                   </label>
 
-                  <button type="submit" className="btn-primary post-scrap-btn">
+                  <button type="submit" className="btn-primary post-scrap-btn" disabled={isBusy}>
                     post scrap
                   </button>
                 </div>
               </form>
+              ) : (
+                <Link to="/auth" className="orkut-link">Sign in to write a scrap</Link>
+              )}
             </div>
           </div>
 
@@ -293,19 +236,14 @@ export function ScrapbookView({
           <div className="orkut-card scraps-listing-card">
             <div className="card-header pagination-header">
               <span className="card-title">
-                Showing 1 - {filteredScraps.length} of {scrapList.length} scraps
+                Showing {filteredScraps.length} of {total} scraps
               </span>
-              <div className="pagination-controls">
-                <span className="pagination-dead">&lt; newer</span>
-                <span className="bullet-sep">&middot;</span>
-                <span className="pagination-dead">older &gt;</span>
-              </div>
             </div>
 
             <div className="card-body scraps-listing-body">
-              {filteredScraps.length === 0 ? (
-                <div className="no-scraps-notice">
-                  No scraps matched your search filter.
+              {status || filteredScraps.length === 0 ? (
+                <div className="no-scraps-notice" role="status">
+                  {status || (searchFilter ? 'No scraps matched your search.' : 'No scraps yet.')}
                 </div>
               ) : (
                 filteredScraps.map((s, idx) => (
@@ -319,32 +257,34 @@ export function ScrapbookView({
                         alt={s.author}
                         className="scrap-avatar-thumb"
                       />
-                      <span className="orkut-link scrap-user-name">
+                      <Link to={`/profile/${s.username}`} className="orkut-link scrap-user-name">
                         {s.author}
-                      </span>
+                      </Link>
                     </div>
 
                     <div className="scrap-content-col">
                       <div className="scrap-header-meta">
                         <span className="scrap-timestamp">{s.timeAgo}</span>
                         <div className="scrap-actions-group">
-                          <span
-                            className="orkut-link scrap-action-link"
-                            onClick={() =>
-                              setActiveReplyId(
-                                activeReplyId === s.id ? null : s.id
-                              )
-                            }
-                          >
-                            reply
-                          </span>
-                          <span className="bullet-sep">&middot;</span>
-                          <span
-                            className="orkut-link scrap-action-link"
-                            onClick={() => handleDelete(s.id)}
-                          >
-                            delete
-                          </span>
+                          {currentUserId && (
+                            <span
+                              className="orkut-link scrap-action-link"
+                              onClick={() => {
+                                setReplyText('');
+                                setActiveReplyId(activeReplyId === s.id ? null : s.id);
+                              }}
+                            >
+                              reply
+                            </span>
+                          )}
+                          {canDelete(s) && (
+                            <>
+                              <span className="bullet-sep">&middot;</span>
+                              <span className="orkut-link scrap-action-link" onClick={() => onDeleteScrap(s.id)}>
+                                delete
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -354,28 +294,25 @@ export function ScrapbookView({
                       </div>
 
                       {/* Threaded Reply */}
-                      {s.reply && (
-                        <div className="scrap-threaded-reply">
-                          <img
-                            src={s.reply.avatar}
-                            alt={s.reply.author}
-                            className="reply-avatar-thumb"
-                          />
+                      {s.replies?.map((reply) => (
+                        <div key={reply.id} className="scrap-threaded-reply">
+                          <img src={reply.avatar} alt={reply.author} className="reply-avatar-thumb" />
                           <div className="reply-body-box">
                             <div className="reply-meta-line">
-                              <span className="orkut-link author-name-link">
-                                {s.reply.author}
-                              </span>
-                              <span className="reply-timestamp">
-                                {s.reply.timeAgo}
-                              </span>
+                              <Link to={`/profile/${reply.username}`} className="orkut-link author-name-link">
+                                {reply.author}
+                              </Link>
+                              <span className="reply-timestamp">{reply.timeAgo}</span>
+                              {canDelete(reply) && (
+                                <span className="orkut-link scrap-action-link" onClick={() => onDeleteScrap(reply.id)}>
+                                  delete
+                                </span>
+                              )}
                             </div>
-                            <div className="reply-text-content">
-                              {s.reply.message}
-                            </div>
+                            <div className="reply-text-content">{reply.message}</div>
                           </div>
                         </div>
-                      )}
+                      ))}
 
                       {/* Inline Reply Composer */}
                       {activeReplyId === s.id && (
@@ -383,15 +320,11 @@ export function ScrapbookView({
                           <input
                             type="text"
                             placeholder="Type a reply to this scrap..."
-                            value={replyInputs[s.id] || ''}
-                            onChange={(e) =>
-                              setReplyInputs({
-                                ...replyInputs,
-                                [s.id]: e.target.value
-                              })
-                            }
+                            value={replyText}
+                            onChange={(e) => setReplyText(e.target.value)}
+                            maxLength={2000}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleSendReply(s.id);
+                              if (e.key === 'Enter') handleSendReply(s);
                             }}
                             className="inline-reply-input"
                             autoFocus
@@ -399,7 +332,8 @@ export function ScrapbookView({
                           <button
                             type="button"
                             className="btn-primary"
-                            onClick={() => handleSendReply(s.id)}
+                            onClick={() => handleSendReply(s)}
+                            disabled={isBusy}
                           >
                             Reply
                           </button>
@@ -411,14 +345,28 @@ export function ScrapbookView({
               )}
             </div>
 
-            <div className="card-footer pagination-footer">
-              <span>page 1 of 1</span>
-            </div>
+            {hasMore && (
+              <div className="card-footer pagination-footer">
+                <button
+                  type="button"
+                  className="btn-subtle"
+                  disabled={isBusy}
+                  onClick={() => run(onLoadOlder, () => {}, 'Older scraps could not be loaded.')}
+                >
+                  Show older scraps
+                </button>
+              </div>
+            )}
           </div>
         </main>
       </div>
 
       <style>{`
+        .scrap-error {
+          color: var(--color-status-error, #dc2626);
+          margin-bottom: 8px;
+        }
+
         .orkut-scrapbook-page {
           width: 100%;
         }

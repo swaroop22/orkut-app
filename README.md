@@ -2,8 +2,8 @@
 
 A nostalgic social network built with React, Vite and Supabase.
 
-**Status: work in progress, not ready for the public.** Accounts, profile editing and the
-database rules are real. Friends, feeds, scrapbooks and communities still display sample data.
+**Status: work in progress, not ready for the public.** Accounts, profile editing, scraps
+and the database rules are real. Friends, feeds, photos and communities still display sample data.
 
 ## Run it locally
 

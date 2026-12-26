@@ -4,7 +4,7 @@ export function HomeView({
   profile,
   friends,
   updates,
-  scraps,
+  scrapCount,
   communities,
   onNavigateTab,
   onSelectFriend
@@ -33,7 +33,7 @@ export function HomeView({
                 className="stat-box-link"
                 onClick={() => onNavigateTab('scrapbook')}
               >
-                <span className="stat-number">{scraps.length}</span>
+                <span className="stat-number">{scrapCount}</span>
                 <span className="stat-desc">scraps received</span>
               </div>
               <div

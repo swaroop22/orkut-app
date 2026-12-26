@@ -181,16 +181,27 @@ export const initialUpdates = [
 export const initialScraps = [
   {
     id: "s1",
+    senderId: "f2",
+    receiverId: "divyaa",
     author: "Priya Nair",
+    username: "priya",
     avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80",
     message: "Hey girl! Your pictures are always so inspiring! Keep shining! 💕",
+    isPrivate: false,
     timeAgo: "7 days ago",
-    reply: {
-      author: "Divyaa Ravi",
-      avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80",
-      message: "Thank you Priya! Means a lot ❤️",
-      timeAgo: "7 days ago"
-    }
+    replies: [
+      {
+        id: "s1_reply",
+        senderId: "divyaa",
+        receiverId: "f2",
+        author: "Divyaa Ravi",
+        username: "divyaa",
+        avatar: "/default-avatar.svg",
+        message: "Thank you Priya! Means a lot ❤️",
+        isPrivate: false,
+        timeAgo: "7 days ago"
+      }
+    ]
   }
 ];
 

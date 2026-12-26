@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Avatar } from '../common/Avatar';
 import { ContentCard } from '../common/ContentCard';
 
@@ -12,16 +13,20 @@ export function ScrapbookList({
   onAddScrap,
   onDeleteScrap,
   onViewAll,
-  userName = 'Divyaa Ravi'
+  currentUserId,
+  status,
+  userName
 }) {
   const [showComposer, setShowComposer] = useState(false);
   const [scrapText, setScrapText] = useState('');
   const [validationError, setValidationError] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const canDelete = (scrap) => Boolean(currentUserId) && [scrap.senderId, scrap.receiverId].includes(currentUserId);
 
   const MAX_CHARS = 280;
   const remainingChars = MAX_CHARS - scrapText.length;
 
-  const handlePostScrap = (e) => {
+  const handlePostScrap = async (e) => {
     e.preventDefault();
     const trimmed = scrapText.trim();
     if (!trimmed) {
@@ -37,7 +42,15 @@ export function ScrapbookList({
       return;
     }
 
-    onAddScrap(trimmed);
+    setIsSending(true);
+    try {
+      await onAddScrap(trimmed);
+    } catch {
+      setValidationError('Your scrap was not sent. Please try again.');
+      return;
+    } finally {
+      setIsSending(false);
+    }
     setScrapText('');
     setValidationError('');
     setShowComposer(false);
@@ -53,7 +66,11 @@ export function ScrapbookList({
       bodyClassName="scraps-card-body"
     >
       {/* Inline Scrap Composer or Trigger */}
-      {showComposer ? (
+      {!currentUserId ? (
+        <div className="post-scrap-teaser">
+          <Link to="/auth" className="orkut-link">Sign in to post a scrap</Link>
+        </div>
+      ) : showComposer ? (
         <form
           onSubmit={handlePostScrap}
           className="quick-scrap-composer"
@@ -106,9 +123,9 @@ export function ScrapbookList({
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={!scrapText.trim()}
+                disabled={!scrapText.trim() || isSending}
               >
-                Send Scrap
+                {isSending ? 'Sending...' : 'Send Scrap'}
               </button>
             </div>
           </div>
@@ -119,7 +136,6 @@ export function ScrapbookList({
             type="button"
             className="btn-subtle"
             onClick={() => setShowComposer(true)}
-            aria-label={`Open inline composer to post a scrap for ${userName}`}
           >
             + Post a scrap for {userName}
           </button>
@@ -127,7 +143,9 @@ export function ScrapbookList({
       )}
 
       {/* Scraps Thread List */}
-      {scraps.length > 0 ? (
+      {status ? (
+        <p role="status">{status}</p>
+      ) : scraps.length > 0 ? (
         <div className="scraps-thread-list" role="feed" aria-label="Scrapbook entries">
           {scraps.map((scrap) => (
             <article key={scrap.id} className="scrap-thread-item" aria-label={`Scrap from ${scrap.author}`}>
@@ -141,48 +159,66 @@ export function ScrapbookList({
 
               <div className="scrap-content-block">
                 <div className="scrap-meta-header">
-                  <span className="orkut-link author-name-link">
+                  <Link to={`/profile/${scrap.username}`} className="orkut-link author-name-link">
                     {scrap.author}
-                  </span>
+                  </Link>
+                  {scrap.isPrivate && <span> 🔒 Private</span>}
                 </div>
 
                 <p className="scrap-text-content">{scrap.message}</p>
 
                 <div className="scrap-date-line">
                   <time className="time-text">{scrap.timeAgo}</time>
+                  {canDelete(scrap) && (
+                    <>
+                      <span className="bullet-sep" aria-hidden="true"> &middot; </span>
+                      <button
+                        type="button"
+                        className="orkut-link delete-scrap-link"
+                        onClick={() => onDeleteScrap(scrap.id)}
+                        aria-label={`Delete scrap from ${scrap.author}`}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {/* Threaded Reply */}
-                {scrap.reply && (
-                  <div className="threaded-reply-box">
+                {scrap.replies?.map((reply) => (
+                  <div key={reply.id} className="threaded-reply-box">
                     <Avatar
-                      src={scrap.reply.avatar}
-                      alt={scrap.reply.author}
+                      src={reply.avatar}
+                      alt={reply.author}
                       size="xs"
                       className="reply-user-pic"
                     />
                     <div className="reply-content-block">
                       <div className="reply-text-line">
-                        <span className="orkut-link author-name-link">
-                          {scrap.reply.author}
-                        </span>{' '}
-                        <span>{scrap.reply.message}</span>
+                        <Link to={`/profile/${reply.username}`} className="orkut-link author-name-link">
+                          {reply.author}
+                        </Link>{' '}
+                        <span>{reply.message}</span>
                       </div>
                       <div className="reply-actions-line">
-                        <time className="time-text">{scrap.reply.timeAgo}</time>
-                        <span className="bullet-sep" aria-hidden="true">&middot;</span>
-                        <button
-                          type="button"
-                          className="orkut-link delete-scrap-link"
-                          onClick={() => onDeleteScrap && onDeleteScrap(scrap.id)}
-                          aria-label={`Delete reply from ${scrap.reply.author}`}
-                        >
-                          Delete
-                        </button>
+                        <time className="time-text">{reply.timeAgo}</time>
+                        {canDelete(reply) && (
+                          <>
+                            <span className="bullet-sep" aria-hidden="true">&middot;</span>
+                            <button
+                              type="button"
+                              className="orkut-link delete-scrap-link"
+                              onClick={() => onDeleteScrap(reply.id)}
+                              aria-label={`Delete reply from ${reply.author}`}
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
-                )}
+                ))}
               </div>
             </div>
             </article>
@@ -191,7 +227,7 @@ export function ScrapbookList({
       ) : (
         <div className="scraps-empty-state" style={{ padding: '16px', textAlign: 'center', color: '#777777', fontSize: '11px', background: '#F6F3FC', borderRadius: '4px', border: '1px dashed #D8CBF0' }}>
           <span style={{ fontSize: '18px', display: 'block', marginBottom: '4px' }}>📄</span>
-          No scraps yet. Be the first to leave a scrap for {userName}!
+          No scraps yet.
         </div>
       )}
 

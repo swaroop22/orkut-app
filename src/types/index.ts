@@ -59,12 +59,22 @@ export interface FeedPost {
 
 export interface ScrapItem {
   id: string;
+  senderId: string;
+  receiverId: string;
   author: string;
+  username: string;
   avatar: string;
   message: string;
+  createdAt: string;
   timeAgo: string;
-  isPrivate?: boolean;
-  replies?: CommentItem[];
+  isPrivate: boolean;
+  replies?: ScrapItem[];
+}
+
+export interface ScrapPage {
+  items: ScrapItem[];
+  total: number;
+  hasMore: boolean;
 }
 
 export type ReactionType = 'heart' | 'like' | 'smile';
