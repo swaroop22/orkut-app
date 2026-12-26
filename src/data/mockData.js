@@ -3,7 +3,7 @@
 
 export const initialProfile = {
   name: "Divyaa Ravi",
-  avatar: "/divyaa.jpg",
+  avatar: "/default-avatar.svg",
   status: "online",
   statusQuote: "Grateful for good food, great people and big dreams ♥",
   karma: {

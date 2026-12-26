@@ -110,16 +110,16 @@ export interface UserProfile {
 
 export type NavTabId = 'home' | 'profile' | 'scrapbook' | 'friends' | 'communities' | 'auth';
 
-export type AuthMode = 'login' | 'signup';
+export type AuthMode = 'login' | 'signup' | 'forgot' | 'reset';
 
 export interface LoginFormData {
-  identifier: string; // Email or username
+  email: string;
   password: string;
-  rememberMe: boolean;
 }
 
 export interface SignUpFormData {
   fullName: string;
+  username: string;
   email: string;
   password: string;
   birthday: string;

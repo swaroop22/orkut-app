@@ -16,13 +16,12 @@ import {
   CommunityModal,
   AddPhotoModal,
   ReportAbuseModal,
-  AuthModal,
   EditProfileModal,
   RateUserModal
 } from './components/Modals';
+import { isDemoMode } from './lib/supabase';
 import { supabaseService } from './services/supabaseService';
 import { profileService } from './services/profileService';
-import { initialProfile } from './data/mockData';
 
 export function App() {
   const location = useLocation();
@@ -51,7 +50,6 @@ export function App() {
   const [selectedCommunity, setSelectedCommunity] = useState(null);
   const [showAddPhotoModal, setShowAddPhotoModal] = useState(false);
   const [showReportAbuseModal, setShowReportAbuseModal] = useState(false);
-  const [showAuthModal, setShowAuthModal] = useState(false);
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [showRateModal, setShowRateModal] = useState(false);
 
@@ -64,51 +62,48 @@ export function App() {
   // Parse path to determine active tab and target username
   const pathParts = location.pathname.split('/').filter(Boolean);
   const currentSection = pathParts[0] || 'profile';
-  const targetUsername = pathParts[1] || 'divyaa';
+  const targetUsername = pathParts[1] || currentUser?.username || 'divyaa';
+  const isOwnProfile = Boolean(currentUser) && currentUser.id === profile.id;
 
   // Derive activeTab
   const activeTab = ['home', 'profile', 'scrapbook', 'friends', 'communities', 'search', 'auth'].includes(currentSection)
     ? currentSection
     : 'profile';
 
-  // 1. Initialize Supabase Auth & Realtime Presence
+  // 1. Follow the Supabase session. Supabase also reports the existing session on load.
+  const [authUser, setAuthUser] = useState(null);
+  const authUserId = authUser?.id;
+
   useEffect(() => {
-    supabaseService.getCurrentUser().then((user) => {
-      if (user) {
-        setCurrentUser({
-          id: user.id,
-          email: user.email,
-          name: user.user_metadata?.full_name || 'Member',
-          username: user.user_metadata?.username || 'member'
-        });
-        supabaseService.initPresence(user.id, user.user_metadata?.username || 'member', (onlineIds) => {
-          setOnlineUserIds(onlineIds);
-        });
-      }
-    });
-
     const sub = supabaseService.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        const u = session.user;
-        const loggedInUser = {
-          id: u.id,
-          email: u.email,
-          name: u.user_metadata?.full_name || 'Member',
-          username: u.user_metadata?.username || 'member'
-        };
-        setCurrentUser(loggedInUser);
-        supabaseService.initPresence(u.id, loggedInUser.username, (onlineIds) => {
-          setOnlineUserIds(onlineIds);
-        });
-      } else {
-        setCurrentUser(null);
-      }
+      setAuthUser(session?.user || null);
+      if (!session) setCurrentUser(null);
     });
-
-    return () => {
-      if (sub && sub.unsubscribe) sub.unsubscribe();
-    };
+    return () => sub.unsubscribe();
   }, []);
+
+  // The profile row, not the sign-up form, has the final username.
+  useEffect(() => {
+    if (!authUserId) return undefined;
+    let cancelled = false;
+    supabaseService.getProfileById(authUserId).then((row) => {
+      if (cancelled) return;
+      if (!row) {
+        setWelcomeBanner('You are signed in, but your profile could not be loaded. Please refresh the page.');
+        return;
+      }
+      setCurrentUser({
+        id: row.id,
+        name: row.full_name,
+        username: row.username,
+        avatar: row.avatar_url || '/default-avatar.svg'
+      });
+      supabaseService.initPresence(row.id, row.username, setOnlineUserIds);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUserId]);
 
   // 2. Fetch Profile Dynamically based on targetUsername
   useEffect(() => {
@@ -156,7 +151,7 @@ export function App() {
   // Navigation tab handler
   const handleTabChange = (tabId) => {
     if (tabId === 'auth') {
-      setShowAuthModal(true);
+      navigate('/auth');
       return;
     }
     if (tabId === 'home') navigate('/home');
@@ -165,6 +160,15 @@ export function App() {
     else if (tabId === 'friends') navigate(`/friends/${targetUsername || 'divyaa'}`);
     else if (tabId === 'communities') navigate('/communities');
     else navigate(`/${tabId}`);
+  };
+
+  // The main menu always opens the signed-in member's own pages
+  const handleMenuChange = (tabId) => {
+    if (currentUser && ['profile', 'scrapbook', 'friends'].includes(tabId)) {
+      navigate(`/${tabId}/${currentUser.username}`);
+    } else {
+      handleTabChange(tabId);
+    }
   };
 
   // Select friend navigation
@@ -217,18 +221,19 @@ export function App() {
   };
 
   // Interactions: Post Scrap
-  const handleAddScrap = async (scrapText) => {
+  const handleAddScrap = async (scrapText, isPrivate = false) => {
     const newScrap = {
       id: `s_${Date.now()}`,
       author: currentUser?.name || 'You',
-      avatar: currentUser?.avatar || '/divyaa.jpg',
+      avatar: currentUser?.avatar || '/default-avatar.svg',
       message: scrapText,
+      isPrivate,
       timeAgo: 'Just now'
     };
     setScraps([newScrap, ...scraps]);
 
     if (currentUser && profile.id) {
-      await supabaseService.sendScrap(currentUser.id, profile.id, scrapText);
+      await supabaseService.sendScrap(currentUser.id, profile.id, scrapText, isPrivate);
     }
   };
 
@@ -283,27 +288,25 @@ export function App() {
 
   // Profile Save from Edit Profile Modal
   const handleSaveProfile = async (updatedData) => {
-    setProfile((prev) => ({
-      ...prev,
-      ...updatedData
-    }));
+    if (!isOwnProfile) throw new Error('You can only edit your own profile.');
 
-    if (currentUser) {
-      await supabaseService.updateProfile(currentUser.id, {
-        full_name: updatedData.name,
-        tagline: updatedData.statusQuote,
-        bio: (updatedData.aboutMe?.bio || []).join('\n\n'),
-        avatar_url: updatedData.avatar,
-        gender: updatedData.aboutMe?.gender,
-        birthday: updatedData.aboutMe?.birthday,
-        location: updatedData.aboutMe?.location,
-        relationship_status: updatedData.aboutMe?.relationshipStatus,
-        interested_in: updatedData.aboutMe?.interestedIn,
-        looking_for: updatedData.aboutMe?.lookingFor,
-        interests: updatedData.interests
-      });
-    }
+    const { error } = await supabaseService.updateProfile(currentUser.id, {
+      full_name: updatedData.name,
+      tagline: updatedData.statusQuote,
+      bio: (updatedData.aboutMe?.bio || []).join('\n\n'),
+      avatar_url: updatedData.avatar,
+      gender: updatedData.aboutMe?.gender,
+      birthday: updatedData.aboutMe?.birthday,
+      location: updatedData.aboutMe?.location,
+      relationship_status: updatedData.aboutMe?.relationshipStatus,
+      interested_in: updatedData.aboutMe?.interestedIn,
+      looking_for: updatedData.aboutMe?.lookingFor,
+      interests: updatedData.interests
+    });
+    if (error) throw error;
 
+    setProfile((prev) => ({ ...prev, ...updatedData }));
+    setCurrentUser((prev) => ({ ...prev, name: updatedData.name, avatar: updatedData.avatar }));
     setWelcomeBanner('Your profile demographics, bio, and avatar were updated successfully!');
     setTimeout(() => setWelcomeBanner(null), 5000);
   };
@@ -312,13 +315,17 @@ export function App() {
   if (location.pathname === '/auth') {
     return (
       <AuthPage
-        onLoginSuccess={(user) => {
-          setCurrentUser(user);
-          navigate(`/profile/${user.username || 'divyaa'}`);
-          setWelcomeBanner(`Welcome back, ${user.name}! Logged in to Orkiva.`);
+        initialMode={new URLSearchParams(location.search).get('mode') === 'reset' ? 'reset' : 'login'}
+        onAuthenticated={(message) => {
+          navigate('/profile');
+          setWelcomeBanner(message);
           setTimeout(() => setWelcomeBanner(null), 5000);
         }}
-        onNavigateHome={() => navigate('/profile/divyaa')}
+        onDemoLogin={isDemoMode ? () => {
+          setCurrentUser({ id: 'divyaa', name: 'Divyaa Ravi', username: 'divyaa', avatar: '/default-avatar.svg' });
+          navigate('/profile/divyaa');
+        } : undefined}
+        onNavigateHome={() => navigate('/profile')}
       />
     );
   }
@@ -328,12 +335,13 @@ export function App() {
       {/* Top Navbar */}
       <TopNavbar
         activeTab={activeTab}
-        setActiveTab={handleTabChange}
+        setActiveTab={handleMenuChange}
         onSearch={handleSearch}
         currentUser={currentUser}
-        onOpenAuthModal={() => setShowAuthModal(true)}
+        onOpenAuthModal={() => navigate('/auth')}
         onSignOut={async () => {
           await supabaseService.signOut();
+          setAuthUser(null);
           setCurrentUser(null);
           setWelcomeBanner('You have been signed out.');
           setTimeout(() => setWelcomeBanner(null), 4000);
@@ -362,6 +370,7 @@ export function App() {
         {activeTab === 'profile' && (
           <ProfileView
             profile={profile}
+            isOwnProfile={isOwnProfile}
             friends={friends}
             updates={updates}
             scraps={scraps}
@@ -377,7 +386,7 @@ export function App() {
             onOpenPhotoLightbox={(idx) => setLightboxIndex(idx)}
             onOpenAddPhoto={() => setShowAddPhotoModal(true)}
             onOpenEditProfile={() => setShowEditProfileModal(true)}
-            onOpenRateModal={() => setShowRateModal(true)}
+            onOpenRateModal={() => !isOwnProfile && setShowRateModal(true)}
             onReportAbuse={() => setShowReportAbuseModal(true)}
             onSelectFriend={handleSelectFriend}
             onOpenAllFriends={() => navigate(`/friends/${targetUsername || 'divyaa'}`)}
@@ -476,17 +485,17 @@ export function App() {
           </div>
           <div className="footer-bottom-row">
             <nav className="footer-nav-links" aria-label="Footer links">
-              <span className="orkut-link" onClick={() => handleTabChange('home')}>Home</span>
+              <span className="orkut-link" onClick={() => handleMenuChange('home')}>Home</span>
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
-              <span className="orkut-link" onClick={() => handleTabChange('profile')}>Profile</span>
+              <span className="orkut-link" onClick={() => handleMenuChange('profile')}>Profile</span>
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
-              <span className="orkut-link" onClick={() => handleTabChange('scrapbook')}>Scrapbook</span>
+              <span className="orkut-link" onClick={() => handleMenuChange('scrapbook')}>Scrapbook</span>
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
-              <span className="orkut-link" onClick={() => handleTabChange('friends')}>Friends</span>
+              <span className="orkut-link" onClick={() => handleMenuChange('friends')}>Friends</span>
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
-              <span className="orkut-link" onClick={() => handleTabChange('communities')}>Communities</span>
+              <span className="orkut-link" onClick={() => handleMenuChange('communities')}>Communities</span>
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
-              <span className="orkut-link" onClick={() => setShowAuthModal(true)}>Sign In / Join</span>
+              <span className="orkut-link" onClick={() => navigate('/auth')}>Sign In / Join</span>
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
               <span className="orkut-link" onClick={() => setShowReportAbuseModal(true)}>Safety Center</span>
             </nav>
@@ -496,18 +505,6 @@ export function App() {
           </div>
         </div>
       </footer>
-
-      {/* Retro Auth Modal */}
-      {showAuthModal && (
-        <AuthModal
-          onClose={() => setShowAuthModal(false)}
-          onSuccess={(user) => {
-            setCurrentUser(user);
-            setWelcomeBanner(`Welcome to Orkiva, ${user.name || user.full_name || 'Member'}!`);
-            setTimeout(() => setWelcomeBanner(null), 5000);
-          }}
-        />
-      )}
 
       {/* Edit Profile & Onboarding Modal */}
       {showEditProfileModal && (

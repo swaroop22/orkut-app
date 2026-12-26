@@ -57,62 +57,79 @@ class SupabaseService {
     return subscription;
   }
 
-  public async signInWithEmail(email: string, pass: string) {
-    if (!isSupabaseConfigured()) {
-      // Mock sign in
-      return {
-        data: {
-          user: {
-            id: 'demo-user-id',
-            email,
-            user_metadata: { full_name: 'Divyaa Ravi', username: 'divyaa' }
-          }
-        },
-        error: null
-      };
-    }
-    return await supabase.auth.signInWithPassword({ email, password: pass });
+  public async signInWithEmail(email: string, password: string) {
+    this.requireSupabase();
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
   }
 
-  public async signUpWithEmail(email: string, pass: string, fullName: string, username: string) {
-    if (!isSupabaseConfigured()) {
-      return {
-        data: {
-          user: {
-            id: 'new-user-id',
-            email,
-            user_metadata: { full_name: fullName, username: username.toLowerCase() }
-          }
-        },
-        error: null
-      };
-    }
+  /** Returns true when the new member must confirm their email before signing in. */
+  public async signUpWithEmail(details: {
+    email: string;
+    password: string;
+    fullName: string;
+    username: string;
+    birthday: string;
+    city: string;
+  }): Promise<boolean> {
+    this.requireSupabase();
 
-    const res = await supabase.auth.signUp({
-      email,
-      password: pass,
+    const { data: existing, error: lookupError } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('username', details.username)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (existing) throw new Error('That username is already taken. Please choose another.');
+
+    const { data, error } = await supabase.auth.signUp({
+      email: details.email,
+      password: details.password,
       options: {
+        emailRedirectTo: window.location.origin,
         data: {
-          full_name: fullName,
-          username: username.toLowerCase().replace(/[^a-z0-9_]/g, '')
+          full_name: details.fullName,
+          username: details.username,
+          birthday: details.birthday,
+          location: details.city
         }
       }
     });
-
-    return res;
+    if (error) throw error;
+    return !data.session;
   }
 
   public async signInWithGoogle() {
-    if (!isSupabaseConfigured()) {
-      alert('Supabase is not configured yet. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable Google OAuth.');
-      return { data: null, error: null };
-    }
-    return await supabase.auth.signInWithOAuth({
+    this.requireSupabase();
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: {
-        redirectTo: window.location.origin
-      }
+      options: { redirectTo: window.location.origin }
     });
+    if (error) throw error;
+  }
+
+  public async sendPasswordReset(email: string) {
+    this.requireSupabase();
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/auth?mode=reset`
+    });
+    if (error) throw error;
+  }
+
+  /** Works only after opening the emailed reset link, which signs the member in. */
+  public async updatePassword(password: string) {
+    this.requireSupabase();
+    if (!(await this.getSession())) {
+      throw new Error('This reset link is invalid or has expired. Please request a new one.');
+    }
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+  }
+
+  private requireSupabase() {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Accounts are not available yet: this site is not connected to Supabase.');
+    }
   }
 
   public async signOut() {
@@ -160,7 +177,7 @@ class SupabaseService {
       return {
         id: data.id,
         name: data.full_name || data.username,
-        avatar: data.avatar_url || '/divyaa.jpg',
+        avatar: data.avatar_url || '/default-avatar.svg',
         status: this.isUserOnline(data.id) ? 'online' : (data.is_online ? 'online' : 'offline'),
         statusQuote: data.tagline || '',
         karma: {
@@ -170,14 +187,14 @@ class SupabaseService {
         },
         aboutMe: {
           bio: (data.bio || '').split('\n\n').filter(Boolean),
-          gender: data.gender || 'Not specified',
-          birthday: data.birthday || 'Not specified',
-          location: data.location || 'Not specified',
-          relationshipStatus: data.relationship_status || 'Single',
-          interestedIn: data.interested_in || 'Friends',
-          lookingFor: data.looking_for || 'Friendship'
+          gender: data.gender || '',
+          birthday: data.birthday || '',
+          location: data.location || '',
+          relationshipStatus: data.relationship_status || '',
+          interestedIn: data.interested_in || '',
+          lookingFor: data.looking_for || ''
         },
-        interests: data.interests || defaultProfile.interests,
+        interests: data.interests || [],
         photos: defaultProfile.photos
       };
     } catch {
@@ -206,27 +223,26 @@ class SupabaseService {
   // STORAGE (Avatars & Photos)
   // ==========================================
 
-  public async uploadAvatar(userId: string, file: File): Promise<string | null> {
+  public async uploadAvatar(userId: string, file: File): Promise<string> {
     if (!isSupabaseConfigured()) {
       return URL.createObjectURL(file);
     }
 
-    try {
-      const fileExt = file.name.split('.').pop();
-      const filePath = `${userId}/avatar_${Date.now()}.${fileExt}`;
+    const extensions: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif'
+    };
+    const extension = extensions[file.type];
+    if (!extension) throw new Error('Please choose a JPG, PNG, WebP or GIF image.');
+    if (file.size > 5 * 1024 * 1024) throw new Error('Please choose an image smaller than 5 MB.');
 
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, file, { upsert: true });
-
-      if (uploadError) throw uploadError;
-
-      const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
-      return data.publicUrl;
-    } catch (err) {
-      console.error('Error uploading avatar:', err);
-      return null;
-    }
+    // Storage rules only allow uploads into the member's own folder.
+    const filePath = `${userId}/avatar_${Date.now()}.${extension}`;
+    const { error } = await supabase.storage.from('avatars').upload(filePath, file);
+    if (error) throw error;
+    return supabase.storage.from('avatars').getPublicUrl(filePath).data.publicUrl;
   }
 
   // ==========================================
@@ -239,25 +255,22 @@ class SupabaseService {
     }
 
     try {
+      // Individual votes are private, so read the averages view instead.
       const { data, error } = await supabase
-        .from('ratings')
-        .select('trust_score, cool_score, crush_score')
-        .eq('target_user_id', targetUserId);
+        .from('profile_rating_averages')
+        .select('total_votes, avg_trust, avg_cool, avg_crush')
+        .eq('target_user_id', targetUserId)
+        .maybeSingle();
 
-      if (error || !data || data.length === 0) {
+      if (error || !data) {
         return { trust: 3, cool: 3, crush: 3, totalVotes: 0 };
       }
 
-      const total = data.length;
-      const avgTrust = data.reduce((acc, r) => acc + r.trust_score, 0) / total;
-      const avgCool = data.reduce((acc, r) => acc + r.cool_score, 0) / total;
-      const avgCrush = data.reduce((acc, r) => acc + r.crush_score, 0) / total;
-
       return {
-        trust: Math.round(avgTrust * 10) / 10,
-        cool: Math.round(avgCool * 10) / 10,
-        crush: Math.round(avgCrush * 10) / 10,
-        totalVotes: total
+        trust: Number(data.avg_trust),
+        cool: Number(data.avg_cool),
+        crush: Number(data.avg_crush),
+        totalVotes: data.total_votes
       };
     } catch {
       return { trust: 3, cool: 3, crush: 3, totalVotes: 0 };
@@ -296,6 +309,7 @@ class SupabaseService {
           id,
           content,
           created_at,
+          is_private,
           parent_scrap_id,
           sender:sender_id (id, full_name, avatar_url)
         `)
@@ -309,8 +323,9 @@ class SupabaseService {
       return data.map((item: any) => ({
         id: item.id,
         author: item.sender?.full_name || 'Orkiva Member',
-        avatar: item.sender?.avatar_url || '/divyaa.jpg',
+        avatar: item.sender?.avatar_url || '/default-avatar.svg',
         message: item.content,
+        isPrivate: item.is_private,
         timeAgo: this.formatTimeAgo(new Date(item.created_at))
       }));
     } catch {
@@ -318,7 +333,7 @@ class SupabaseService {
     }
   }
 
-  public async sendScrap(senderId: string, receiverId: string, content: string, parentScrapId?: string) {
+  public async sendScrap(senderId: string, receiverId: string, content: string, isPrivate = false, parentScrapId?: string) {
     if (!isSupabaseConfigured()) {
       return { id: `scrap_${Date.now()}`, success: true };
     }
@@ -328,6 +343,7 @@ class SupabaseService {
         sender_id: senderId,
         receiver_id: receiverId,
         content,
+        is_private: isPrivate,
         parent_scrap_id: parentScrapId || null
       })
       .select()
@@ -378,7 +394,7 @@ class SupabaseService {
       return data.map((u: any) => ({
         id: u.id,
         author: u.user?.full_name || 'Member',
-        avatar: u.user?.avatar_url || '/divyaa.jpg',
+        avatar: u.user?.avatar_url || '/default-avatar.svg',
         actionText: u.content,
         photoUrl: u.image_url,
         timeAgo: this.formatTimeAgo(new Date(u.created_at)),
@@ -387,7 +403,7 @@ class SupabaseService {
         comments: (u.comments || []).map((c: any) => ({
           id: c.id,
           author: c.author?.full_name || 'Member',
-          avatar: c.author?.avatar_url || '/divyaa.jpg',
+          avatar: c.author?.avatar_url || '/default-avatar.svg',
           text: c.content,
           timeAgo: this.formatTimeAgo(new Date(c.created_at))
         }))
@@ -504,7 +520,7 @@ class SupabaseService {
         id: p.id,
         fullName: p.full_name,
         name: p.username,
-        avatar: p.avatar_url || '/divyaa.jpg',
+        avatar: p.avatar_url || '/default-avatar.svg',
         mutualFriends: 12,
         status: p.tagline || p.location || '',
         online: p.is_online

@@ -1,16 +1,36 @@
-# React + Vite
+# Orkiva
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A nostalgic social network built with React, Vite and Supabase.
 
-Currently, two official plugins are available:
+**Status: work in progress, not ready for the public.** Accounts, profile editing and the
+database rules are real. Friends, feeds, scrapbooks and communities still display sample data.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Run it locally
 
-## React Compiler
+Needs Node 20.19+ or 22.12+.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```sh
+npm install
+cp .env.example .env
+npm run dev
+```
 
-## Expanding the Oxlint configuration
+Without Supabase values in `.env`, the login page offers a demo login with sample data. The demo
+login is never offered in production builds.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Connect Supabase
+
+1. Create a project at https://supabase.com.
+2. Open the SQL editor, paste in `supabase/migrations/20261017000000_orkiva_initial_schema.sql` and run it once.
+3. Put the project URL and anon key in `.env`, then restart `npm run dev`. Never use the `service_role` key here.
+4. Under Authentication -> URL Configuration, set the Site URL and add `http://localhost:5173/**` to the
+   redirect URLs. Add your live address the same way when you deploy. Password reset links need this.
+5. Under Authentication -> Providers -> Email, keep "Confirm email" on and set the minimum password length to 8.
+
+## Checks
+
+```sh
+npm run lint
+npm test        # security rules, against an in-memory Postgres
+npm run build
+```

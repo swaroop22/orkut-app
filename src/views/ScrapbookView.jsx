@@ -24,7 +24,7 @@ export function ScrapbookView({
       timeAgo: '9 days ago',
       reply: {
         author: 'Divyaa Ravi',
-        avatar: '/divyaa.jpg',
+        avatar: '/default-avatar.svg',
         message: 'Thanks so much Rohit! You gotta come over for cake! 🍰',
         timeAgo: '8 days ago'
       }
@@ -45,7 +45,7 @@ export function ScrapbookView({
       timeAgo: '3 weeks ago',
       reply: {
         author: 'Divyaa Ravi',
-        avatar: '/divyaa.jpg',
+        avatar: '/default-avatar.svg',
         message: 'Just a Fujifilm X100V! The film simulations do all the magic :)',
         timeAgo: '3 weeks ago'
       }
@@ -59,14 +59,15 @@ export function ScrapbookView({
     const newEntry = {
       id: 's_' + Date.now(),
       author: 'You (Visitor)',
-      avatar: '/divyaa.jpg',
-      message: isPrivate ? `[Private Scrap]: ${scrapMessage.trim()}` : scrapMessage.trim(),
+      avatar: '/default-avatar.svg',
+      message: scrapMessage.trim(),
+      isPrivate,
       timeAgo: 'Just now',
       reply: null
     };
 
     setScrapList([newEntry, ...scrapList]);
-    if (onAddScrap) onAddScrap(scrapMessage.trim());
+    if (onAddScrap) onAddScrap(scrapMessage.trim(), isPrivate);
     setScrapMessage('');
     setIsPrivate(false);
   };
@@ -277,7 +278,7 @@ export function ScrapbookView({
                       checked={isPrivate}
                       onChange={(e) => setIsPrivate(e.target.checked)}
                     />
-                    <span>private scrap (only {profile.name} can see this)</span>
+                    <span>private scrap (only you and {profile.name} can see this)</span>
                   </label>
 
                   <button type="submit" className="btn-primary post-scrap-btn">
@@ -347,7 +348,10 @@ export function ScrapbookView({
                         </div>
                       </div>
 
-                      <div className="scrap-message-body">{s.message}</div>
+                      <div className="scrap-message-body">
+                        {s.isPrivate && <strong>🔒 Private: </strong>}
+                        {s.message}
+                      </div>
 
                       {/* Threaded Reply */}
                       {s.reply && (

@@ -86,75 +86,76 @@ export function ProfileSidebar({
 
           {/* Quick Action Links */}
           <nav className="profile-action-links" aria-label="Profile Actions">
-            <button
-              type="button"
-              className="action-row edit-profile-action"
-              onClick={onOpenEditProfile}
-              aria-label="Edit Profile & Demographics"
-            >
-              <span className="action-icon" aria-hidden="true">✏️</span>
-              <span className="orkut-link" style={{ fontWeight: 'bold' }}>edit my profile</span>
-            </button>
-
-            <button
-              type="button"
-              className="action-row"
-              onClick={onOpenRateModal}
-              aria-label="Rate this friend's karma"
-            >
-              <span className="action-icon" aria-hidden="true">⭐</span>
-              <span className="orkut-link">rate this friend</span>
-            </button>
-
-            <button
-              type="button"
-              className="action-row"
-              onClick={onOpenScrapModal}
-              aria-label={`Send a scrap to ${name}`}
-            >
-              <span className="action-icon" aria-hidden="true">✉</span>
-              <span className="orkut-link">send a scrap</span>
-            </button>
-
-            <button
-              type="button"
-              className="action-row"
-              onClick={() => alert('Friend request already accepted!')}
-              aria-label={`Add ${name} as a friend`}
-            >
-              <span className="action-icon" aria-hidden="true">👤</span>
-              <span className="orkut-link">add as friend</span>
-            </button>
-
-            <button
-              type="button"
-              className="action-row"
-              onClick={onOpenMessageModal}
-              aria-label={`Send a direct message to ${name}`}
-            >
-              <span className="action-icon" aria-hidden="true">💬</span>
-              <span className="orkut-link">send message</span>
-            </button>
-
-            <button
-              type="button"
-              className="action-row"
-              onClick={onOpenAddPhoto}
-              aria-label="Upload or attach a photo"
-            >
-              <span className="action-icon" aria-hidden="true">📎</span>
-              <span className="orkut-link">attach a photo</span>
-            </button>
-
-            <button
-              type="button"
-              className="action-row abuse-row"
-              onClick={onReportAbuse}
-              aria-label={`Report abuse regarding ${name}'s profile`}
-            >
-              <span className="action-icon" aria-hidden="true">⚠️</span>
-              <span className="orkut-link abuse-link">report abuse</span>
-            </button>
+            {isOwnProfile ? (
+              <>
+                <button
+                  type="button"
+                  className="action-row edit-profile-action"
+                  onClick={onOpenEditProfile}
+                  aria-label="Edit Profile & Demographics"
+                >
+                  <span className="action-icon" aria-hidden="true">✏️</span>
+                  <span className="orkut-link" style={{ fontWeight: 'bold' }}>edit my profile</span>
+                </button>
+                <button
+                  type="button"
+                  className="action-row"
+                  onClick={onOpenAddPhoto}
+                  aria-label="Upload or attach a photo"
+                >
+                  <span className="action-icon" aria-hidden="true">📎</span>
+                  <span className="orkut-link">attach a photo</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="action-row"
+                  onClick={onOpenRateModal}
+                  aria-label="Rate this friend's karma"
+                >
+                  <span className="action-icon" aria-hidden="true">⭐</span>
+                  <span className="orkut-link">rate this friend</span>
+                </button>
+                <button
+                  type="button"
+                  className="action-row"
+                  onClick={onOpenScrapModal}
+                  aria-label={`Send a scrap to ${name}`}
+                >
+                  <span className="action-icon" aria-hidden="true">✉</span>
+                  <span className="orkut-link">send a scrap</span>
+                </button>
+                <button
+                  type="button"
+                  className="action-row"
+                  onClick={() => alert('Friend request already accepted!')}
+                  aria-label={`Add ${name} as a friend`}
+                >
+                  <span className="action-icon" aria-hidden="true">👤</span>
+                  <span className="orkut-link">add as friend</span>
+                </button>
+                <button
+                  type="button"
+                  className="action-row"
+                  onClick={onOpenMessageModal}
+                  aria-label={`Send a direct message to ${name}`}
+                >
+                  <span className="action-icon" aria-hidden="true">💬</span>
+                  <span className="orkut-link">send message</span>
+                </button>
+                <button
+                  type="button"
+                  className="action-row abuse-row"
+                  onClick={onReportAbuse}
+                  aria-label={`Report abuse regarding ${name}'s profile`}
+                >
+                  <span className="action-icon" aria-hidden="true">⚠️</span>
+                  <span className="orkut-link abuse-link">report abuse</span>
+                </button>
+              </>
+            )}
           </nav>
         </div>
       </section>

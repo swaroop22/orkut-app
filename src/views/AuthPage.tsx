@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
+import { isGoogleEnabled } from '../lib/supabase';
+import { supabaseService } from '../services/supabaseService';
 import { AuthMode, LoginFormData, SignUpFormData } from '../types';
 
 interface AuthPageProps {
   initialMode?: AuthMode;
-  onLoginSuccess?: (user: { name: string; email: string; avatar: string }) => void;
+  onAuthenticated: (message: string) => void;
+  onDemoLogin?: () => void;
   onNavigateHome?: () => void;
 }
 
@@ -14,7 +17,8 @@ interface AuthPageProps {
  */
 export const AuthPage: React.FC<AuthPageProps> = ({
   initialMode = 'login',
-  onLoginSuccess,
+  onAuthenticated,
+  onDemoLogin,
   onNavigateHome
 }) => {
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -24,19 +28,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   // Login Form State
   const [loginForm, setLoginForm] = useState<LoginFormData>({
-    identifier: '',
-    password: '',
-    rememberMe: true
+    email: '',
+    password: ''
   });
 
   // Sign-Up Form State
   const [signUpForm, setSignUpForm] = useState<SignUpFormData>({
     fullName: '',
+    username: '',
     email: '',
     password: '',
     birthday: '',
     city: ''
   });
+
+  const [newPassword, setNewPassword] = useState('');
 
   // Inline Validation Errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -45,7 +51,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const calculatePasswordStrength = (pass: string): { score: number; label: string; color: string } => {
     if (!pass) return { score: 0, label: '', color: '#E8DFF5' };
     let score = 0;
-    if (pass.length >= 6) score += 1;
+    if (pass.length >= 8) score += 1;
     if (pass.length >= 8 && /[A-Z]/.test(pass) && /[0-9]/.test(pass)) score += 1;
     if (/[^A-Za-z0-9]/.test(pass) && pass.length >= 10) score += 1;
 
@@ -63,127 +69,96 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   const passwordStrength = calculatePasswordStrength(signUpForm.password);
 
-  // Validate Login Form
-  const validateLogin = (): boolean => {
-    const newErrors: Record<string, string> = {};
-    if (!loginForm.identifier.trim()) {
-      newErrors.identifier = 'Please enter your email address or username.';
-    } else if (
-      loginForm.identifier.includes('@') &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginForm.identifier.trim())
-    ) {
-      newErrors.identifier = 'Please enter a valid email address.';
-    }
+  const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
-    if (!loginForm.password) {
-      newErrors.password = 'Password is required.';
-    } else if (loginForm.password.length < 4) {
-      newErrors.password = 'Password must be at least 4 characters.';
-    }
-
+  const showErrors = (newErrors: Record<string, string>): boolean => {
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return Object.keys(newErrors).length > 0;
   };
 
-  // Validate Sign-Up Form
-  const validateSignUp = (): boolean => {
-    const newErrors: Record<string, string> = {};
-    if (!signUpForm.fullName.trim()) {
-      newErrors.fullName = 'Please enter your full name.';
-    }
-
-    if (!signUpForm.email.trim()) {
-      newErrors.email = 'Email address is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signUpForm.email.trim())) {
-      newErrors.email = 'Please provide a valid email format (e.g. name@example.com).';
-    }
-
-    if (!signUpForm.password) {
-      newErrors.password = 'Please create a secure password.';
-    } else if (signUpForm.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters.';
-    }
-
-    if (!signUpForm.birthday.trim()) {
-      newErrors.birthday = 'Birthday is required (e.g. Dec 14).';
-    }
-
-    if (!signUpForm.city.trim()) {
-      newErrors.city = 'City is required (e.g. Houston, TX).';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  // Quick 1-Click Demo Login as Divyaa Ravi
-  const handleDemoLogin = (e?: React.MouseEvent) => {
-    e?.preventDefault();
-    const demoData: LoginFormData = {
-      identifier: 'divyaa.ravi@orkiva.network',
-      password: 'orkiva_evolution_2026',
-      rememberMe: true
-    };
-    setLoginForm(demoData);
-    setErrors({});
+  // Run an account request with shared loading and error handling
+  const submit = async (action: () => Promise<void>) => {
     setIsLoading(true);
-    setSuccessMessage('Signing in as Divyaa Ravi...');
-
-    setTimeout(() => {
+    setSuccessMessage('');
+    try {
+      await action();
+    } catch (err) {
+      setErrors({ form: err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.' });
+    } finally {
       setIsLoading(false);
-      if (onLoginSuccess) {
-        onLoginSuccess({
-          name: 'Divyaa Ravi',
-          email: demoData.identifier,
-          avatar: '/divyaa.jpg'
-        });
-      }
-    }, 350);
+    }
   };
 
-  // Handle Login Submit
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateLogin()) return;
+    const newErrors: Record<string, string> = {};
+    if (!isEmail(loginForm.email)) newErrors.email = 'Please enter a valid email address.';
+    if (!loginForm.password) newErrors.password = 'Password is required.';
+    if (showErrors(newErrors)) return;
 
-    setIsLoading(true);
-    setErrors({});
-    setSuccessMessage('Signing in...');
-
-    const currentIdentifier = loginForm.identifier;
-    setTimeout(() => {
-      setIsLoading(false);
-      if (onLoginSuccess) {
-        onLoginSuccess({
-          name: currentIdentifier.toLowerCase().includes('divyaa') ? 'Divyaa Ravi' : 'Orkiva Member',
-          email: currentIdentifier,
-          avatar: '/divyaa.jpg'
-        });
-      }
-    }, 400);
+    submit(async () => {
+      await supabaseService.signInWithEmail(loginForm.email.trim(), loginForm.password);
+      onAuthenticated('Welcome back! You are signed in to Orkiva.');
+    });
   };
 
-  // Handle Sign-Up Submit
   const handleSignUpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateSignUp()) return;
+    const username = signUpForm.username.trim().toLowerCase();
+    const newErrors: Record<string, string> = {};
+    if (!signUpForm.fullName.trim()) newErrors.fullName = 'Please enter your full name.';
+    if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+      newErrors.username = 'Use 3 to 30 letters, numbers or underscores.';
+    }
+    if (!isEmail(signUpForm.email)) newErrors.email = 'Please enter a valid email address.';
+    if (signUpForm.password.length < 8) newErrors.password = 'Password must be at least 8 characters.';
+    if (showErrors(newErrors)) return;
 
-    setIsLoading(true);
-    setErrors({});
+    submit(async () => {
+      const needsConfirmation = await supabaseService.signUpWithEmail({
+        email: signUpForm.email.trim(),
+        password: signUpForm.password,
+        fullName: signUpForm.fullName.trim(),
+        username,
+        birthday: signUpForm.birthday.trim(),
+        city: signUpForm.city.trim()
+      });
+      if (needsConfirmation) {
+        switchMode('login');
+        setSuccessMessage(
+          'Check your email for a link to confirm your account. If you already have an account, sign in or reset your password.'
+        );
+      } else {
+        onAuthenticated('Account created! Welcome to Orkiva.');
+      }
+    });
+  };
 
-    setTimeout(() => {
-      setIsLoading(false);
-      setSuccessMessage(`Account created! Welcome to Orkiva, ${signUpForm.fullName}!`);
-      setTimeout(() => {
-        if (onLoginSuccess) {
-          onLoginSuccess({
-            name: signUpForm.fullName,
-            email: signUpForm.email,
-            avatar: '/divyaa.jpg'
-          });
-        }
-      }, 700);
-    }, 800);
+  const handleForgotSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (showErrors(isEmail(loginForm.email) ? {} : { email: 'Please enter a valid email address.' })) return;
+
+    submit(async () => {
+      await supabaseService.sendPasswordReset(loginForm.email.trim());
+      setSuccessMessage('If that email has an account, a reset link is on its way.');
+    });
+  };
+
+  const handleResetSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (showErrors(newPassword.length < 8 ? { password: 'Password must be at least 8 characters.' } : {})) return;
+
+    submit(async () => {
+      await supabaseService.updatePassword(newPassword);
+      onAuthenticated('Your password has been changed.');
+    });
+  };
+
+  const headings: Record<AuthMode, string> = {
+    login: 'Sign in to Orkiva',
+    signup: 'Join Orkiva Today',
+    forgot: 'Reset your password',
+    reset: 'Choose a new password'
   };
 
   const switchMode = (newMode: AuthMode) => {
@@ -227,14 +202,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <div className="auth-header-actions">
             <span className="auth-header-notice">
-              {mode === 'login' ? 'New to Orkiva?' : 'Already have an account?'}
+              {mode !== 'signup' ? 'New to Orkiva?' : 'Already have an account?'}
             </span>
             <button
               type="button"
               className="btn-primary auth-header-switch-btn"
-              onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}
+              onClick={() => switchMode(mode !== 'signup' ? 'signup' : 'login')}
             >
-              {mode === 'login' ? 'Join Now' : 'Sign In'}
+              {mode !== 'signup' ? 'Join Now' : 'Sign In'}
             </button>
           </div>
         </div>
@@ -302,50 +277,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </ul>
               </div>
             </div>
-
-            {/* Featured Member / Community of the Day Mini Card */}
-            <div className="orkut-card auth-featured-card">
-              <div className="card-header auth-featured-header">
-                <h2 className="card-title auth-featured-title">
-                  <span className="card-title-icon" aria-hidden="true">🌟</span>
-                  <span>Community &amp; Member of the Day</span>
-                </h2>
-                <span className="featured-badge-today">Today</span>
-              </div>
-
-              <div className="card-body auth-featured-body">
-                <div className="featured-grid-row">
-                  {/* Community Preview */}
-                  <div className="featured-item-box">
-                    <div className="featured-badge-icon" style={{ backgroundColor: '#6A42B8' }}>
-                      📸
-                    </div>
-                    <div className="featured-item-meta">
-                      <span className="featured-item-name">Photography Enthusiasts</span>
-                      <span className="featured-item-sub">1,420 members &middot; Active daily discussions</span>
-                    </div>
-                  </div>
-
-                  <div className="featured-divider" aria-hidden="true" />
-
-                  {/* Member Preview */}
-                  <div className="featured-item-box">
-                    <img
-                      src="/divyaa.jpg"
-                      alt="Divyaa Ravi"
-                      className="featured-member-avatar"
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = 'none';
-                      }}
-                    />
-                    <div className="featured-item-meta">
-                      <span className="featured-item-name">Divyaa Ravi</span>
-                      <span className="featured-item-sub">Houston, TX &middot; 124 mutual friends &middot; Online</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
           </section>
 
           {/* ================= RIGHT COLUMN: Interactive Login / Sign-Up Card ================= */}
@@ -355,9 +286,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <div className="card-header auth-form-header">
                 <h2 className="card-title auth-form-title">
                   <span className="card-title-icon" aria-hidden="true">
-                    {mode === 'login' ? '🔑' : '✨'}
+                    {mode === 'signup' ? '✨' : '🔑'}
                   </span>
-                  <span>{mode === 'login' ? 'Sign in to Orkiva' : 'Join Orkiva Today'}</span>
+                  <span>{headings[mode]}</span>
                 </h2>
 
                 <div className="auth-tab-pill-group" role="tablist" aria-label="Authentication mode">
@@ -391,33 +322,37 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </div>
                 )}
 
+                {errors.form && (
+                  <div className="auth-inline-error" role="alert" style={{ marginBottom: '10px' }}>{errors.form}</div>
+                )}
+
                 {/* ================= LOGIN FORM ================= */}
                 {mode === 'login' && (
                   <form onSubmit={handleLoginSubmit} noValidate aria-label="Sign in to your Orkiva account">
                     <div className="form-group">
-                      <label htmlFor="login-identifier" className="form-label">
-                        Email Address or Username <span className="required-star">*</span>
+                      <label htmlFor="login-email" className="form-label">
+                        Email Address <span className="required-star">*</span>
                       </label>
                       <input
-                        id="login-identifier"
-                        type="text"
-                        name="identifier"
-                        autoComplete="username"
-                        placeholder="e.g. divyaa.ravi or name@example.com"
-                        value={loginForm.identifier}
+                        id="login-email"
+                        type="email"
+                        name="email"
+                        autoComplete="email"
+                        placeholder="name@example.com"
+                        value={loginForm.email}
                         onChange={(e) => {
-                          setLoginForm({ ...loginForm, identifier: e.target.value });
-                          if (errors.identifier) {
-                            setErrors({ ...errors, identifier: '' });
+                          setLoginForm({ ...loginForm, email: e.target.value });
+                          if (errors.email) {
+                            setErrors({ ...errors, email: '' });
                           }
                         }}
-                        className={`form-input auth-text-input ${errors.identifier ? 'input-error' : ''}`}
-                        aria-invalid={!!errors.identifier}
-                        aria-describedby={errors.identifier ? 'login-identifier-error' : undefined}
+                        className={`form-input auth-text-input ${errors.email ? 'input-error' : ''}`}
+                        aria-invalid={!!errors.email}
+                        aria-describedby={errors.email ? 'login-email-error' : undefined}
                       />
-                      {errors.identifier && (
-                        <div id="login-identifier-error" className="auth-inline-error" role="alert">
-                          {errors.identifier}
+                      {errors.email && (
+                        <div id="login-email-error" className="auth-inline-error" role="alert">
+                          {errors.email}
                         </div>
                       )}
                     </div>
@@ -430,7 +365,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <button
                           type="button"
                           className="orkut-link forgot-pwd-link"
-                          onClick={() => alert('Password reset instructions will be sent to your verified email.')}
+                          onClick={() => switchMode('forgot')}
                         >
                           Forgot password?
                         </button>
@@ -472,20 +407,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       )}
                     </div>
 
-                    {/* Remember me checkbox */}
-                    <div className="remember-me-row">
-                      <label className="checkbox-label" htmlFor="login-remember-me">
-                        <input
-                          id="login-remember-me"
-                          type="checkbox"
-                          checked={loginForm.rememberMe}
-                          onChange={(e) => setLoginForm({ ...loginForm, rememberMe: e.target.checked })}
-                          className="auth-checkbox"
-                        />
-                        <span>Remember me on this computer</span>
-                      </label>
-                    </div>
-
                     {/* Submit Actions */}
                     <div className="auth-submit-row">
                       <button
@@ -504,16 +425,74 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         )}
                       </button>
 
-                      {/* Demo Quick Login Button */}
-                      <button
-                        type="button"
-                        className="btn-subtle demo-fill-btn"
-                        onClick={handleDemoLogin}
-                        disabled={isLoading}
-                        title="Instantly sign in as Divyaa Ravi"
-                        aria-label="Demo login as Divyaa Ravi"
-                      >
-                        {isLoading ? 'Signing in as Divyaa...' : '✨ Demo Login as Divyaa Ravi'}
+                      {isGoogleEnabled && (
+                        <button
+                          type="button"
+                          className="btn-subtle demo-fill-btn"
+                          onClick={() => submit(() => supabaseService.signInWithGoogle())}
+                          disabled={isLoading}
+                        >
+                          Continue with Google
+                        </button>
+                      )}
+
+                      {/* Local development only */}
+                      {onDemoLogin && (
+                        <button type="button" className="btn-subtle demo-fill-btn" onClick={onDemoLogin} disabled={isLoading}>
+                          ✨ Demo login (sample data)
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                )}
+
+                {/* ================= PASSWORD RESET ================= */}
+                {mode === 'forgot' && (
+                  <form onSubmit={handleForgotSubmit} noValidate aria-label="Request a password reset link">
+                    <div className="form-group">
+                      <label htmlFor="forgot-email" className="form-label">Email Address</label>
+                      <input
+                        id="forgot-email"
+                        type="email"
+                        autoComplete="email"
+                        placeholder="name@example.com"
+                        value={loginForm.email}
+                        onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                        className={`form-input auth-text-input ${errors.email ? 'input-error' : ''}`}
+                        aria-invalid={!!errors.email}
+                      />
+                      {errors.email && <div className="auth-inline-error" role="alert">{errors.email}</div>}
+                    </div>
+                    <div className="auth-submit-row">
+                      <button type="submit" className="btn-primary auth-submit-btn" disabled={isLoading}>
+                        {isLoading ? 'Sending...' : 'Send reset link'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {mode === 'reset' && (
+                  <form onSubmit={handleResetSubmit} noValidate aria-label="Choose a new password">
+                    <div className="form-group">
+                      <label htmlFor="reset-password" className="form-label">New Password</label>
+                      <input
+                        id="reset-password"
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder="At least 8 characters"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className={`form-input auth-text-input ${errors.password ? 'input-error' : ''}`}
+                        aria-invalid={!!errors.password}
+                      />
+                      {errors.password && <div className="auth-inline-error" role="alert">{errors.password}</div>}
+                    </div>
+                    <div className="auth-submit-row">
+                      <button type="submit" className="btn-primary auth-submit-btn" disabled={isLoading}>
+                        {isLoading ? 'Saving...' : 'Save new password'}
+                      </button>
+                      <button type="button" className="btn-subtle demo-fill-btn" onClick={() => switchMode('forgot')}>
+                        Request a new link
                       </button>
                     </div>
                   </form>
@@ -531,7 +510,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         type="text"
                         name="fullName"
                         autoComplete="name"
-                        placeholder="e.g. Divyaa Ravi"
+                        placeholder="e.g. Asha Kumar"
                         value={signUpForm.fullName}
                         onChange={(e) => {
                           setSignUpForm({ ...signUpForm, fullName: e.target.value });
@@ -542,6 +521,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       />
                       {errors.fullName && (
                         <div className="auth-inline-error" role="alert">{errors.fullName}</div>
+                      )}
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="signup-username" className="form-label">
+                        Username <span className="required-star">*</span>
+                      </label>
+                      <input
+                        id="signup-username"
+                        type="text"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        placeholder="e.g. asha_k"
+                        value={signUpForm.username}
+                        onChange={(e) => {
+                          setSignUpForm({ ...signUpForm, username: e.target.value });
+                          if (errors.username) setErrors({ ...errors, username: '' });
+                        }}
+                        className={`form-input auth-text-input ${errors.username ? 'input-error' : ''}`}
+                        aria-invalid={!!errors.username}
+                      />
+                      {errors.username && (
+                        <div className="auth-inline-error" role="alert">{errors.username}</div>
                       )}
                     </div>
 
@@ -578,7 +580,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           type={showPassword ? 'text' : 'password'}
                           name="password"
                           autoComplete="new-password"
-                          placeholder="At least 6 characters"
+                          placeholder="At least 8 characters"
                           value={signUpForm.password}
                           onChange={(e) => {
                             setSignUpForm({ ...signUpForm, password: e.target.value });
@@ -624,7 +626,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <div className="form-row-2col">
                       <div className="form-group">
                         <label htmlFor="signup-birthday" className="form-label">
-                          Birthday <span className="required-star">*</span>
+                          Birthday (optional, public)
                         </label>
                         <input
                           id="signup-birthday"
@@ -645,7 +647,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
                       <div className="form-group">
                         <label htmlFor="signup-city" className="form-label">
-                          City, State <span className="required-star">*</span>
+                          City (optional, public)
                         </label>
                         <input
                           id="signup-city"

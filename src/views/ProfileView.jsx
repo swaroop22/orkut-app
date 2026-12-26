@@ -10,6 +10,7 @@ import { RightSidebar } from '../components/RightSidebar';
  */
 export function ProfileView({
   profile,
+  isOwnProfile = false,
   friends,
   updates,
   scraps,
@@ -40,6 +41,7 @@ export function ProfileView({
       {/* Left Column: Demographics & Actions */}
       <ProfileSidebar
         profile={profile}
+        isOwnProfile={isOwnProfile}
         onOpenEditProfile={onOpenEditProfile}
         onOpenRateModal={onOpenRateModal}
         onOpenScrapModal={onOpenScrapModal}

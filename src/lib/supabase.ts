@@ -14,6 +14,12 @@ export const isSupabaseConfigured = (): boolean => {
   );
 };
 
+// Sample login for local development without a Supabase project. Never true in a production build.
+export const isDemoMode = import.meta.env.DEV && !isSupabaseConfigured();
+
+// Google sign-in also has to be switched on in the Supabase dashboard.
+export const isGoogleEnabled = isSupabaseConfigured() && import.meta.env.VITE_ENABLE_GOOGLE_LOGIN === 'true';
+
 // Create client with fallback dummy URL if unconfigured to prevent runtime initialization exceptions
 export const supabase: SupabaseClient = createClient(
   isSupabaseConfigured() ? supabaseUrl : 'https://placeholder.supabase.co',

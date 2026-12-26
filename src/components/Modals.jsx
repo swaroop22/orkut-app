@@ -828,188 +828,6 @@ export function ReportAbuseModal({ onClose }) {
 }
 
 /**
- * Retro-styled Auth Modal supporting Email/Password, Google OAuth, and Demo Login
- */
-export function AuthModal({ onClose, onSuccess }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'signup'
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setErrorMsg('');
-    setLoading(true);
-
-    try {
-      if (mode === 'login') {
-        const res = await supabaseService.signInWithEmail(email, password);
-        if (res.error) throw res.error;
-        onSuccess && onSuccess(res.data?.user || { email, full_name: 'Orkiva Member' });
-      } else {
-        if (!fullName.trim() || !username.trim()) {
-          setErrorMsg('Full name and username are required.');
-          setLoading(false);
-          return;
-        }
-        const res = await supabaseService.signUpWithEmail(email, password, fullName, username);
-        if (res.error) throw res.error;
-        onSuccess && onSuccess(res.data?.user || { email, full_name: fullName, username });
-      }
-      onClose();
-    } catch (err) {
-      setErrorMsg(err.message || 'Authentication failed. Please check credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleAuth = async () => {
-    try {
-      await supabaseService.signInWithGoogle();
-    } catch (err) {
-      setErrorMsg(err.message || 'Google OAuth failed.');
-    }
-  };
-
-  const handleDemoLogin = () => {
-    onSuccess && onSuccess({
-      name: 'Divyaa Ravi',
-      email: 'divyaa.ravi@orkiva.network',
-      avatar: '/divyaa.jpg'
-    });
-    onClose();
-  };
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content auth-modal-box fade-in" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title">
-            <span style={{ fontSize: '15px' }}>🔑</span>
-            <span>{mode === 'login' ? 'Sign in to Orkiva' : 'Join Orkiva Today'}</span>
-          </div>
-          <button className="modal-close-btn" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="modal-body" style={{ padding: '16px 20px' }}>
-          {errorMsg && (
-            <div className="auth-error-alert" role="alert" style={{ background: '#fef2f2', border: '1px solid #fecdd3', color: '#991b1b', padding: '6px 10px', borderRadius: '3px', marginBottom: '12px', fontSize: '11px' }}>
-              {errorMsg}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', borderBottom: '1px solid #D8CBF0', paddingBottom: '8px' }}>
-            <button
-              type="button"
-              className={mode === 'login' ? 'btn-primary' : 'btn-subtle'}
-              onClick={() => { setMode('login'); setErrorMsg(''); }}
-              style={{ flex: 1 }}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={mode === 'signup' ? 'btn-primary' : 'btn-subtle'}
-              onClick={() => { setMode('signup'); setErrorMsg(''); }}
-              style={{ flex: 1 }}
-            >
-              Join Orkiva
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit}>
-            {mode === 'signup' && (
-              <>
-                <div style={{ marginBottom: '10px' }}>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 'bold', color: '#4B2C85', marginBottom: '3px' }}>Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Divyaa Ravi"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="form-input"
-                    style={{ width: '100%', padding: '5px 8px', fontSize: '11px' }}
-                  />
-                </div>
-                <div style={{ marginBottom: '10px' }}>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 'bold', color: '#4B2C85', marginBottom: '3px' }}>Username *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. divyaa"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="form-input"
-                    style={{ width: '100%', padding: '5px 8px', fontSize: '11px' }}
-                  />
-                </div>
-              </>
-            )}
-
-            <div style={{ marginBottom: '10px' }}>
-              <label style={{ display: 'block', fontSize: '11px', fontWeight: 'bold', color: '#4B2C85', marginBottom: '3px' }}>Email Address *</label>
-              <input
-                type="email"
-                required
-                placeholder="name@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="form-input"
-                style={{ width: '100%', padding: '5px 8px', fontSize: '11px' }}
-              />
-            </div>
-
-            <div style={{ marginBottom: '14px' }}>
-              <label style={{ display: 'block', fontSize: '11px', fontWeight: 'bold', color: '#4B2C85', marginBottom: '3px' }}>Password *</label>
-              <input
-                type="password"
-                required
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="form-input"
-                style={{ width: '100%', padding: '5px 8px', fontSize: '11px' }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%', padding: '7px' }}>
-                {loading ? 'Please wait...' : (mode === 'login' ? 'Sign In' : 'Create Account')}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleGoogleAuth}
-                className="btn-subtle"
-                style={{ width: '100%', padding: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-              >
-                <span>🌐</span> Continue with Google
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDemoLogin}
-                className="btn-subtle"
-                style={{ width: '100%', padding: '6px', color: '#6A42B8', fontWeight: 'bold' }}
-              >
-                ✨ Demo Login as Divyaa Ravi
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
  * Onboarding / Edit Profile Modal
  * Allows updating demographics, tagline, center bio, and uploading avatar to Supabase storage.
  */
@@ -1017,14 +835,14 @@ export function EditProfileModal({ profile, onClose, onSave }) {
   const [name, setName] = useState(profile?.name || '');
   const [tagline, setTagline] = useState(profile?.statusQuote || '');
   const [bio, setBio] = useState((profile?.aboutMe?.bio || []).join('\n\n'));
-  const [gender, setGender] = useState(profile?.aboutMe?.gender || 'Female');
-  const [birthday, setBirthday] = useState(profile?.aboutMe?.birthday || 'Dec 14');
-  const [location, setLocation] = useState(profile?.aboutMe?.location || 'Houston, TX');
-  const [relationshipStatus, setRelationshipStatus] = useState(profile?.aboutMe?.relationshipStatus || 'Single');
-  const [interestedIn, setInterestedIn] = useState(profile?.aboutMe?.interestedIn || 'Friends');
-  const [lookingFor, setLookingFor] = useState(profile?.aboutMe?.lookingFor || 'Friendship');
+  const [gender, setGender] = useState(profile?.aboutMe?.gender || '');
+  const [birthday, setBirthday] = useState(profile?.aboutMe?.birthday || '');
+  const [location, setLocation] = useState(profile?.aboutMe?.location || '');
+  const [relationshipStatus, setRelationshipStatus] = useState(profile?.aboutMe?.relationshipStatus || '');
+  const [interestedIn, setInterestedIn] = useState(profile?.aboutMe?.interestedIn || '');
+  const [lookingFor, setLookingFor] = useState(profile?.aboutMe?.lookingFor || '');
   const [interestsStr, setInterestsStr] = useState((profile?.interests || []).join(', '));
-  const [avatarPreview, setAvatarPreview] = useState(profile?.avatar || '/divyaa.jpg');
+  const [avatarPreview, setAvatarPreview] = useState(profile?.avatar || '/default-avatar.svg');
   const [avatarFile, setAvatarFile] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -1044,8 +862,7 @@ export function EditProfileModal({ profile, onClose, onSave }) {
       let finalAvatarUrl = avatarPreview;
 
       if (avatarFile) {
-        const uploadedUrl = await supabaseService.uploadAvatar(profile.id || 'current_user', avatarFile);
-        if (uploadedUrl) finalAvatarUrl = uploadedUrl;
+        finalAvatarUrl = await supabaseService.uploadAvatar(profile.id, avatarFile);
       }
 
       const updatedProfile = {
@@ -1065,11 +882,11 @@ export function EditProfileModal({ profile, onClose, onSave }) {
         }
       };
 
-      onSave && onSave(updatedProfile);
+      await onSave(updatedProfile);
       onClose();
     } catch (err) {
       console.error('Failed to save profile:', err);
-      alert('Could not save profile changes. Please try again.');
+      alert(err.message || 'Could not save profile changes. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -1099,11 +916,11 @@ export function EditProfileModal({ profile, onClose, onSave }) {
               />
               <div>
                 <label style={{ display: 'block', fontSize: '11px', fontWeight: 'bold', color: '#4B2C85', marginBottom: '4px' }}>
-                  Profile Picture (Supabase Storage)
+                  Profile Picture (up to 5 MB)
                 </label>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   onChange={handleFileChange}
                   style={{ fontSize: '11px' }}
                 />
