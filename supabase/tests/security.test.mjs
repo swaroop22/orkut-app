@@ -8,7 +8,11 @@ import { PGlite } from '@electric-sql/pglite';
 const A = 'aaaaaaaa-0000-4000-8000-000000000001';
 const B = 'bbbbbbbb-0000-4000-8000-000000000002';
 const C = 'cccccccc-0000-4000-8000-000000000003';
-const db = new PGlite();
+// On Node 23 the process can go idle and never finish loading the database.
+// A running timer keeps the event loop turning until it is ready.
+const keepAwake = setInterval(() => {}, 50);
+const db = await PGlite.create();
+clearInterval(keepAwake);
 
 // Run a query as a signed-in user, or as a visitor when uid is null.
 const as = (uid, sql, params = []) =>

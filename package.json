@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test supabase/tests/security.test.mjs",
+    "test": "node --test --test-timeout=60000 supabase/tests/security.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

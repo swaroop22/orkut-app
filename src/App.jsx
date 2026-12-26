@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { TopNavbar } from './components/layout/TopNavbar';
 import { ProfileView } from './views/ProfileView';
 import { ScrapbookView } from './views/ScrapbookView';
@@ -313,9 +313,14 @@ export function App() {
 
   // If user navigated directly to /auth full page
   if (location.pathname === '/auth') {
+    const isPasswordReset = new URLSearchParams(location.search).get('mode') === 'reset';
+
+    // A reset link signs the member in, so that page must stay reachable.
+    if (authUser && !isPasswordReset) return <Navigate to="/profile" replace />;
+
     return (
       <AuthPage
-        initialMode={new URLSearchParams(location.search).get('mode') === 'reset' ? 'reset' : 'login'}
+        initialMode={isPasswordReset ? 'reset' : 'login'}
         onAuthenticated={(message) => {
           navigate('/profile');
           setWelcomeBanner(message);
@@ -495,8 +500,12 @@ export function App() {
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
               <span className="orkut-link" onClick={() => handleMenuChange('communities')}>Communities</span>
               <span className="footer-bullet" aria-hidden="true">&bull;</span>
-              <span className="orkut-link" onClick={() => navigate('/auth')}>Sign In / Join</span>
-              <span className="footer-bullet" aria-hidden="true">&bull;</span>
+              {!currentUser && (
+                <>
+                  <span className="orkut-link" onClick={() => navigate('/auth')}>Sign In / Join</span>
+                  <span className="footer-bullet" aria-hidden="true">&bull;</span>
+                </>
+              )}
               <span className="orkut-link" onClick={() => setShowReportAbuseModal(true)}>Safety Center</span>
             </nav>
             <div className="footer-copyright">
