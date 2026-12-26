@@ -1,0 +1,76 @@
+/**
+ * Orkiva Enterprise Design Tokens
+ * Harmonious purple/lavender theme with strict WCAG 2.1 AA accessibility.
+ */
+
+:root {
+  /* Brand Palette */
+  --color-brand-primary: #6A42B8;
+  --color-brand-hover: #4B2C85;
+  --color-brand-accent: #845EC2;
+  --color-brand-accent-hover: #7348b3;
+  --color-brand-active-border: #9b72df;
+
+  /* Surfaces & Backgrounds */
+  --color-surface-page: #F6F3FC;
+  --color-surface-card: #FFFFFF;
+  --color-surface-header: #EAE2F8;
+  --color-surface-accent: #F6F3FC;
+  --color-surface-hover: #EFEAF9;
+  --color-surface-input: #FFFFFF;
+
+  /* Borders & Dividers */
+  --color-border-card: #D8CBF0;
+  --color-border-subtle: #E8DFF5;
+  --color-border-input: #D8CBF0;
+  --color-border-focus: #845EC2;
+
+  /* Typography Colors */
+  --color-text-primary: #333333;
+  --color-text-secondary: #555555;
+  --color-text-muted: #777777;
+  --color-text-header: #4B2C85;
+  --color-text-link: #6A42B8;
+  --color-text-link-hover: #4B2C85;
+  --color-text-inverse: #FFFFFF;
+
+  /* Status Colors */
+  --color-status-online: #3bb344;
+  --color-status-error: #dc2626;
+  --color-status-success: #16a34a;
+
+  /* Spacing Scale */
+  --spacing-2xs: 2px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 20px;
+  --spacing-2xl: 24px;
+
+  /* Radii Scale */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 3px rgba(106, 66, 184, 0.08);
+  --shadow-card-hover: 0 3px 8px rgba(106, 66, 184, 0.14);
+  --shadow-modal: 0 12px 36px rgba(106, 66, 184, 0.25);
+
+  /* Accessibility & Focus */
+  --focus-ring: 0 0 0 2px #FFFFFF, 0 0 0 4px #845EC2;
+
+  /* Backward Compatibility Mappings */
+  --orkut-link: var(--color-text-link);
+  --orkut-link-hover: var(--color-text-link-hover);
+  --orkut-card-border: var(--color-border-card);
+  --orkut-inner-border: var(--color-border-card);
+  --orkut-bg-accent: var(--color-surface-accent);
+  --orkut-blue-head-text: var(--color-text-header);
+  --orkut-text-primary: var(--color-text-primary);
+  --orkut-text-muted: var(--color-text-muted);
+}

@@ -1,0 +1,127 @@
+/**
+ * Orkiva Enterprise Domain Models & TypeScript Interfaces
+ * Architecture standards matching production social platforms.
+ */
+
+export interface KarmaRating {
+  trusty: number; // 1-3 smiley rating
+  cool: number;   // 1-3 cool rating
+  sexy: number;   // 1-3 hearts/flames rating
+}
+
+export interface AboutMe {
+  bio: string[];
+  gender: string;
+  birthday: string;
+  location: string;
+  relationshipStatus: string;
+  interestedIn: string;
+  lookingFor: string;
+}
+
+export interface PhotoItem {
+  id: string;
+  url: string;
+  title: string;
+  caption: string;
+}
+
+export interface Friend {
+  id: string;
+  fullName: string;
+  avatar: string;
+  status: string;
+  mutualFriends: number;
+  online: boolean;
+  distance?: string;
+}
+
+export interface CommentItem {
+  id: string;
+  author: string;
+  avatar: string;
+  text: string;
+  timeAgo: string;
+}
+
+export interface FeedPost {
+  id: string;
+  author: string;
+  avatar: string;
+  actionText: string;
+  target?: string;
+  photoUrl?: string;
+  timeAgo: string;
+  likes: number;
+  userLiked: boolean;
+  comments: CommentItem[];
+}
+
+export interface ScrapItem {
+  id: string;
+  author: string;
+  avatar: string;
+  message: string;
+  timeAgo: string;
+  isPrivate?: boolean;
+  replies?: CommentItem[];
+}
+
+export type ReactionType = 'heart' | 'like' | 'smile';
+
+export interface ReactionItem {
+  id: string;
+  author: string;
+  avatar: string;
+  comment: string;
+  timeAgo: string;
+  type: ReactionType;
+}
+
+export interface Community {
+  id: string;
+  name: string;
+  members: number;
+  category: string;
+  icon: string;
+  color: string;
+  description: string;
+  joined: boolean;
+}
+
+export interface GroupItem {
+  id: string;
+  name: string;
+  members: number;
+  icon: string;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  avatar: string;
+  status: 'online' | 'offline' | 'away';
+  statusQuote: string;
+  karma: KarmaRating;
+  aboutMe: AboutMe;
+  interests: string[];
+  photos: PhotoItem[];
+}
+
+export type NavTabId = 'home' | 'profile' | 'scrapbook' | 'friends' | 'communities' | 'auth';
+
+export type AuthMode = 'login' | 'signup';
+
+export interface LoginFormData {
+  identifier: string; // Email or username
+  password: string;
+  rememberMe: boolean;
+}
+
+export interface SignUpFormData {
+  fullName: string;
+  email: string;
+  password: string;
+  birthday: string;
+  city: string;
+}
